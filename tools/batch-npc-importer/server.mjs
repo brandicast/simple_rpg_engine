@@ -1,5 +1,5 @@
 /**
- * 麵包探險記 — 獨立批次 NPC 匯入工具伺服器（tools/batch-npc-importer/）
+ * simple_rpg_engine — 獨立批次 NPC 匯入工具伺服器（tools/batch-npc-importer/）
  * 直接讀寫 photos-inbox/npcs/batch/ 並呼叫 scripts/batch-import-npcs.mjs 生成 src/world/npcs/，預設埠 5182
  */
 import fs from 'node:fs';
@@ -599,7 +599,7 @@ export function createBatchNpcApiHandler() {
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
   startToolServer({
-    name: '麵包探險記・獨立批次 NPC 匯入工具',
+    name: 'simple_rpg_engine・獨立批次 NPC 匯入工具',
     defaultPort: 5182,
     publicDir: PUBLIC_DIR,
     handleApi: createBatchNpcApiHandler(),

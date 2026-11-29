@@ -1,5 +1,5 @@
 /**
- * 麵包探險記 — 獨立任務編輯器工具伺服器（tools/quest-editor/）
+ * simple_rpg_engine — 獨立任務編輯器工具伺服器（tools/quest-editor/）
  * 直接讀寫目前啟用遊戲資料包 quests/*.json 任務包檔案，預設埠 5181
  */
 import fs from 'node:fs';
@@ -441,7 +441,7 @@ export function createQuestEditorApiHandler() {
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
   startToolServer({
-    name: '麵包探險記・獨立任務編輯器',
+    name: 'simple_rpg_engine・獨立任務編輯器',
     defaultPort: 5181,
     publicDir: PUBLIC_DIR,
     handleApi: createQuestEditorApiHandler(),

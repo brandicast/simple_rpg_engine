@@ -1,0 +1,12 @@
+{
+  "name": "simple_rpg_engine",
+  "short_name": "simple_rpg_engine",
+  "description": "simple_rpg_engine — 吉卜力繪本與賽璐珞風格 3D 台灣實景探索引擎",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone", "minimal-ui"],
+  "orientation": "landscape",
+  "background_color": "#cfe8f7",
+  "theme_color": "#232a4d"
+}

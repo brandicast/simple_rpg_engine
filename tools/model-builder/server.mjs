@@ -1,5 +1,5 @@
 /**
- * 麵包探險記 — 獨立 3D 建模工作台工具伺服器（tools/model-builder/）
+ * simple_rpg_engine — 獨立 3D 建模工作台工具伺服器（tools/model-builder/）
  * 直接讀寫 photos-inbox/(models|npcs|player)/info.json 與參考照片，並執行 sync-inbox / new-* / check，預設埠 5183
  */
 import fs from 'node:fs';
@@ -246,7 +246,7 @@ export function createModelBuilderApiHandler() {
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
   startToolServer({
-    name: '麵包探險記・獨立 3D 建模工作台',
+    name: 'simple_rpg_engine・獨立 3D 建模工作台',
     defaultPort: 5183,
     publicDir: PUBLIC_DIR,
     handleApi: createModelBuilderApiHandler(),

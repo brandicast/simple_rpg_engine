@@ -1,6 +1,6 @@
 # AI 助手協作守則（AGENTS.md）
 
-**麵包探險記（`bread_world`）** 是一個仿照 `wenzhotw/nccu100` 的「靠照片建模 AI 協作閉環」3D 空間引擎與遊戲專案（Three.js + Vite），全面採 **吉卜力三種風格**（手繪水彩預設、四階色塊、油畫厚塗），並將主程式引擎（`src/`）與遊戲專屬資料包（`game-packs/<pack-id>/`，由 `game-packs/active-pack.json` 或 `GAME_PACK` 指定）完全分離。
+**`simple_rpg_engine`** 是一個仿照 `wenzhotw/nccu100` 的「靠照片建模 AI 協作閉環」3D 空間引擎與遊戲專案（Three.js + Vite），全面採 **吉卜力三種風格**（手繪水彩預設、四階色塊、油畫厚塗），並將主程式引擎（`src/`）與遊戲專屬資料包（`game-packs/<pack-id>/`，由 `game-packs/active-pack.json` 或 `GAME_PACK` 指定）完全分離。
 
 ---
 
@@ -49,7 +49,9 @@
    ```powershell
    npm run sync-inbox; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
    npm run batch-npcs; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+   npm run check:engine; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
    npm run check; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+   npm run build:pages; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
    npm run build; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
    ```
-   並同步更新 `README.md`、`docs/player/USAGE.md` 與相關規範文件。
+   若只調整純主程式引擎或預設參考模型，請執行 `npm run build:pages` 同步更新 GitHub Pages 靜態頁（`docs/index.html`），並同步更新 `README.md`、`docs/player/USAGE.md` 與相關規範文件。

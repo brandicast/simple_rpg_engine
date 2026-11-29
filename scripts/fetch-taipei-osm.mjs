@@ -150,7 +150,7 @@ try {
   const res = await fetch(url, {
     signal: AbortSignal.timeout(15000),
     headers: {
-      'User-Agent': 'bread_world/0.1 (local dev prototype)',
+      'User-Agent': 'simple_rpg_engine/0.1 (local dev prototype)',
       Accept: 'application/json',
     },
   });

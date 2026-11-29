@@ -1,6 +1,6 @@
-# 專案文件總索引（`docs/` & 模組文件分層）
+# `simple_rpg_engine` 專案文件總索引（`docs/` & 模組文件分層）
 
-本專案依「**主程式引擎（`src/`）**」、「**遊戲資料包（`game-packs/`）**」、「**獨立內容製作工具（`tools/`）**」與「**規範與復盤文件（`docs/`）**」各自就近配置說明文件：
+本專案依「**主程式引擎（`src/`）**」、「**遊戲資料包（`game-packs/`）**」、「**獨立內容製作工具（`tools/`）**」與「**規範與復盤文件（`docs/`）**」各自就近配置說明文件；`docs/index.html` 則提供 GitHub Pages 直接展示純引擎預設參考模型。
 
 ---
 
@@ -12,7 +12,7 @@
 | **AI 協作守則** | [../AGENTS.md](../AGENTS.md) | 照片建模、OSM 分區擴展、版號與檢查強制規則 |
 | **主程式引擎** | [../src/README.md](../src/README.md) | 純引擎獨立參考模式（`dev:engine`／`build:engine`）、無環虛擬模組契約、`default-hero` 與共享地標 |
 | **遊戲資料包** | [../game-packs/README.md](../game-packs/README.md) | 資料包目錄格式、`game.json` 規格、CLI／工坊切換與打包新遊戲指南 |
-|  | [../game-packs/bread-adventure/README.md](../game-packs/bread-adventure/README.md) | 「麵包探險記」資料包內容清冊 |
+|  | `game-packs/<pack-id>/README.md` | 各遊戲資料包獨立內容清冊（各自資料包目錄內維護） |
 | **獨立製作工坊** | [../tools/README.md](../tools/README.md) | 整合工坊（`5180`）與獨立工具（`5181`～`5183`）讀寫目標與 `tool-utils.mjs` 安全契約 |
 |  | [../tools/docs/PHOTO_WORKFLOW.md](../tools/docs/PHOTO_WORKFLOW.md) | 靠照片建模 AI 協作閉環與 `@engine/*` 精雕工作流 |
 |  | [../tools/docs/CONTENT_SPECS.md](../tools/docs/CONTENT_SPECS.md) | 建築 `info.json`、自動樓層高度、無樓梯選層、NPC 外觀解析、`appearAfterQuests` 與 GPS CSV 規格 |

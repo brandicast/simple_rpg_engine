@@ -1,6 +1,6 @@
 # 開源吉卜力風格資源授權與出處（Open-Source Credits）
 
-本目錄收錄經確認為 **MIT License** 的開源吉卜力風格 Three.js / WebGL 著色器與天空預設資源，供「麵包探險記（`bread_world`）」新增第三種視覺風格 **`ghibli-oil`（吉卜力油畫厚塗・開源著色器）** 使用：
+本目錄收錄經確認為 **MIT License** 的開源吉卜力風格 Three.js / WebGL 著色器與天空預設資源，供 **`simple_rpg_engine`** 新增第三種視覺風格 **`ghibli-oil`（吉卜力油畫厚塗・開源著色器）** 使用：
 
 ## 1. craftzdog/ghibli-style-shader
 

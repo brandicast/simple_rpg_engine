@@ -4,13 +4,20 @@
  * 每次修改可執行 `npm run bump-version -- <tag> "<摘要>"` 自動依當日日期遞增修訂次數
  */
 export const APP_VERSION = {
-  "version": "v2026.11.29-r17+fix-bluescreen-standalone-docs",
-  "shortVersion": "v2026.11.29-r17",
+  "version": "v2026.11.29-r18+rename-simple-rpg-engine-gh-pages",
+  "shortVersion": "v2026.11.29-r18",
   "date": "2026-11-29",
-  "revision": 17,
-  "tag": "fix-bluescreen-standalone-docs",
-  "summary": "修復資料包循環依賴開機藍屏、支援純引擎獨立參考模式、重整全專案文件並新增技術與PM復盤指南",
+  "revision": 18,
+  "tag": "rename-simple-rpg-engine-gh-pages",
+  "summary": "將專案更名為 simple_rpg_engine 並新增 docs/index.html 供 GitHub Pages 展示預設參考模型",
   "history": [
+    {
+      "version": "v2026.11.29-r18+rename-simple-rpg-engine-gh-pages",
+      "date": "2026-11-29",
+      "revision": 18,
+      "tag": "rename-simple-rpg-engine-gh-pages",
+      "summary": "將專案更名為 simple_rpg_engine 並新增 docs/index.html 供 GitHub Pages 展示預設參考模型"
+    },
     {
       "version": "v2026.11.29-r17+fix-bluescreen-standalone-docs",
       "date": "2026-11-29",
@@ -213,13 +220,6 @@ export const APP_VERSION = {
       "revision": 3,
       "tag": "iamgod-mobile-fs",
       "summary": "任務編輯器限 /iamgod、任意前綴 /iamgod 判斷、版號制度與行動裝置全螢幕模式"
-    },
-    {
-      "version": "v2026.11.27-r02+quest-editor-mobile-fix",
-      "date": "2026-11-27",
-      "revision": 2,
-      "tag": "quest-editor-mobile-fix",
-      "summary": "網頁任務編輯器、分裝置開場操作說明與行動裝置誤彈軟鍵盤修正"
     }
   ]
 };

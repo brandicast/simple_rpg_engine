@@ -83,7 +83,7 @@ game-packs/
    ```powershell
    npm run game-pack -- list
    npm run game-pack -- create my-game "我的新遊戲" --x=0 --z=0 --activate
-   npm run game-pack -- use bread-adventure
+   npm run game-pack -- use my-game
    ```
 3. **指定任意本機／外部目錄建置**：
    ```powershell

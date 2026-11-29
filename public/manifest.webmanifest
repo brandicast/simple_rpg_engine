@@ -1,7 +1,7 @@
 {
-  "name": "麵包探險記",
-  "short_name": "麵包探險記",
-  "description": "麵包探險記 — 吉卜力繪本與賽璐珞風格 3D 台灣實景探索冒險",
+  "name": "simple_rpg_engine",
+  "short_name": "simple_rpg_engine",
+  "description": "simple_rpg_engine — 吉卜力繪本與賽璐珞風格 3D 台灣實景探索引擎",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",

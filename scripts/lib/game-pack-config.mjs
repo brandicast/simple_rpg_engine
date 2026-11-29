@@ -19,14 +19,14 @@ export const PACK_SLUG_REGEX = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 export const DEFAULT_GAME_CONFIG = {
   schemaVersion: 1,
   id: 'standalone',
-  title: '3D 實景探險引擎（參考模式）',
-  subtitle: '純主程式引擎・吉卜力預設參考模型',
-  badge: '3D 實景引擎・參考模式',
-  returningBadge: '歡迎回來',
-  welcomeTitle: '歡迎來到 3D 實景探險引擎',
-  description: '目前以純主程式引擎獨立運行（僅載入預設參考主角 default-hero 與共享台灣實景底圖）。',
-  saveNamespace: 'engine_reference',
-  screenshotPrefix: 'engine-reference',
+  title: 'simple_rpg_engine',
+  subtitle: '3D 實景探索引擎・預設參考模型',
+  badge: 'simple_rpg_engine・參考模式',
+  returningBadge: 'simple_rpg_engine・歡迎回來',
+  welcomeTitle: '歡迎來到 simple_rpg_engine',
+  description: '目前以 simple_rpg_engine 純主程式引擎獨立運行（內建預設參考主角 default-hero、參考涼亭 sample-pavilion 與共享台灣實景底圖）。',
+  saveNamespace: 'simple_rpg_engine_ref',
+  screenshotPrefix: 'simple-rpg-engine',
   player: {
     defaultModelId: 'default-hero',
     startPosition: {
@@ -197,11 +197,15 @@ export function writeActivePackId(packIdOrPath) {
 
 export function readGameJson(packDir, fallbackId = 'standalone') {
   if (!packDir) {
-    return normalizeGameConfig({}, fallbackId);
+    return fallbackId === 'standalone'
+      ? structuredClone(DEFAULT_GAME_CONFIG)
+      : normalizeGameConfig({}, fallbackId);
   }
   const gameJsonPath = path.join(packDir, 'game.json');
   if (!fs.existsSync(gameJsonPath)) {
-    return normalizeGameConfig({}, fallbackId);
+    return fallbackId === 'standalone'
+      ? structuredClone(DEFAULT_GAME_CONFIG)
+      : normalizeGameConfig({}, fallbackId);
   }
   try {
     const parsed = JSON.parse(fs.readFileSync(gameJsonPath, 'utf8').replace(/^\uFEFF/, ''));

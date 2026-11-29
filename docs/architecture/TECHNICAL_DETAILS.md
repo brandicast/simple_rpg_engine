@@ -1,6 +1,6 @@
 # 主程式技術架構與實作細節（Technical Details）
 
-本文面向接手開發與除錯的工程師，詳細紀錄 **麵包探險記（`bread_world`）** 主程式的目錄分層、渲染／著色器設計、OSM 動態串流、物理碰撞、室內多樓層、任務／存檔系統與品質檢查機制。
+本文面向接手開發與除錯的工程師，詳細紀錄 **`simple_rpg_engine`** 主程式的目錄分層、渲染／著色器設計、OSM 動態串流、物理碰撞、室內多樓層、任務／存檔系統與品質檢查機制。
 
 ---
 
@@ -28,7 +28,7 @@
 
 ### 2. 共用材質與動態著色器 Hook（`src/render/kit.js`）
 - `GRAD`：256×1 `THREE.DataTexture`，切換主題時直接覆寫 `GRAD.image.data`（支援 `ghibli`、`ghibli-oil` ramp）並標記 `needsUpdate = true`，免重建任何 Mesh。
-- `THEME_SHADER_UNIFORMS`：全域共用 uniform 物件，所有透過 `toon()` 建立（或主角隔離複製）的 `MeshToonMaterial` 皆透過 `applyThemeShaderHook(mat)`（`customProgramCacheKey = () => 'bread-world-toon-theme-v4'`）注入 `onBeforeCompile`：
+- `THEME_SHADER_UNIFORMS`：全域共用 uniform 物件，所有透過 `toon()` 建立（或主角隔離複製）的 `MeshToonMaterial` 皆透過 `applyThemeShaderHook(mat)`（`customProgramCacheKey = () => 'simple-rpg-engine-toon-theme-v4'`）注入 `onBeforeCompile`：
   - **Vertex Shader**：計算並傳遞世界空間法線 `vBwWorldNormal` 與世界空間位置 `vBwWorldPos`（支援 `USE_INSTANCING`）。
   - **Fragment Shader 分支**：
     - `uCraftzMode > 0.5`（`ghibli-4tone`）：依 `dot(normalize(vBwWorldNormal), normalize(uSunDir))` 結合 Three.js 陰影遮罩算出 `effBright`，對照 `uCraftzThresholds`（`[0.6, 0.35, 0.001]`）取 `uCraftzColors[0..3]`，若帶 `USE_MAP` 貼圖（窗格、招牌、道路標線）則以比例染色保留文字／標線細節，並乘上日夜環境光補償 `uCraftzEnvTint * uCraftzEnvBrightness`。
@@ -71,7 +71,7 @@
 ## 五、物理碰撞、室內多樓層與 NPC 系統
 
 - **分區碰撞隔離（`src/core/collision.js`）**：支援室外世界與多個室內空間各自獨立的 `CollisionWorld`（含 `boxC`、`circC`、`polyC`、屋頂高度 `heightAt` 與依 `tag` 分區卸載）。移動時將位移拆成 `substeps`（每步 `<= 0.75m`）防止高速衝刺穿牆。
-- **室內多樓層與自訂擺設（`src/core/rooms.js`、`src/world/interior-kit.js`）**：按需建置房間獨立 `THREE.Scene`；室內不建樓梯，一律於大樓外部入口選單選擇 `1F`～`NF`／`RF` 進入，且每一層皆設置出口直接返回大樓門口進入點；以 `getRoomCameraBounds()` 限制室內相機不穿牆，並把玩家現場擺設存入 `localStorage` (`bread_world.interior_props.<roomId>`)。
+- **室內多樓層與自訂擺設（`src/core/rooms.js`、`src/world/interior-kit.js`）**：按需建置房間獨立 `THREE.Scene`；室內不建樓梯，一律於大樓外部入口選單選擇 `1F`～`NF`／`RF` 進入，且每一層皆設置出口直接返回大樓門口進入點；以 `getRoomCameraBounds()` 限制室內相機不穿牆，並把玩家現場擺設存入 `localStorage` (`<saveNamespace>.interior_props.<roomId>`)。
 - **NPC 系統（`src/world/npc-kit.js` & `src/world/npc-appearance-parser.js`）**：
   - 雙造型骨架（`storybook` 吉卜力繪本圓潤版 / `blocky` 積木版）＋ 騎單車骨架（`buildBicycleRig`）＋ `8` 種動作狀態（批次預設 `none`）。
   - 自然語言解析器可從中文／英文描述抽取色彩、髮型、服裝、體型與配件，並將 `lat`/`lon` 經緯度自動投影為遊戲 `(X, Z)` 座標。

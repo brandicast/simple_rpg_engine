@@ -1,6 +1,6 @@
 # 視覺主題系統、吉卜力三風格與 NPC 造型說明
 
-「麵包探險記（`bread_world`）」在不更動任何建築／NPC 幾何邏輯與資料的前提下，建立了統一的 **即時渲染主題切換層**（[src/render/themes/index.js](../../src/render/themes/index.js)）與 **吉卜力繪本圓潤／原版積木 NPC 骨架**（[src/world/npc-kit.js](../../src/world/npc-kit.js)），專注提供 **三種吉卜力視覺風格** 之間無損即時切換與對照。
+`simple_rpg_engine` 在不更動任何建築／NPC 幾何邏輯與資料的前提下，建立了統一的 **即時渲染主題切換層**（[src/render/themes/index.js](../../src/render/themes/index.js)）與 **吉卜力繪本圓潤／原版積木 NPC 骨架**（[src/world/npc-kit.js](../../src/world/npc-kit.js)），專注提供 **三種吉卜力視覺風格** 之間無損即時切換與對照。
 
 ---
 
@@ -26,7 +26,7 @@
      - `refreshPlayerTheme()`（更新主角獨立補償材質）
      - `refreshAllNpcTheme(theme)` & `setGlobalNpcStyle(effectiveNpcStyle)`（切換所有場內 NPC 名牌材質與兩種 NPC 骨架造型顯示）
      - `setPostProcessActive()` / `syncPostProcessTheme()`（開關 `EffectComposer`）
-3. **偏好持久化**：存於 `localStorage` keys：`bread_world.theme.v1`、`bread_world.npc_style.v1`、`bread_world.postprocess.v1`（若讀取到舊版非吉卜力主題 ID，會自動安全退回 `ghibli`）。
+3. **偏好持久化**：存於 `localStorage` keys：`simple_rpg_engine.theme.v1`、`simple_rpg_engine.npc_style.v1`、`simple_rpg_engine.postprocess.v1`（若讀取到舊版非吉卜力主題 ID，會自動安全退回 `ghibli`）。
 
 ---
 

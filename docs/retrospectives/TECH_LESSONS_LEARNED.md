@@ -1,4 +1,4 @@
-# 麵包探險記（`bread_world`）工程技術復盤與避坑指南（Lessons Learned）
+# `simple_rpg_engine` 工程技術復盤與避坑指南（Lessons Learned）
 
 > 本文件整理本專案開發與架構演進過程中實際遭遇的技術故障、根本原因與最終解法，供後續開發與 AI 協作直接避開已知地雷。
 

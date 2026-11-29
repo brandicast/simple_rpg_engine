@@ -6,7 +6,7 @@
 
 ## 一、場景物件與室內建築規格（`<pack>/photos-inbox/models/<名稱>/info.json`）
 
-範本請參閱 `game-packs/bread-adventure/photos-inbox/models/_template/info.json`。所有方向欄位 `facing` 一律使用 **`e`（東）／`w`（西）／`s`（南）／`n`（北）**（程式底層仍向後相容 `+x`/`-x`/`+z`/`-z`）。
+範本請參閱 `game-packs/<pack-id>/photos-inbox/models/_template/info.json`。所有方向欄位 `facing` 一律使用 **`e`（東）／`w`（西）／`s`（南）／`n`（北）**（程式底層仍向後相容 `+x`/`-x`/`+z`/`-z`）。
 
 ```json
 {

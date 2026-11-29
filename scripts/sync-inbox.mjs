@@ -66,7 +66,7 @@ async function geocodeAddress(address) {
   try {
     const res = await fetch(url, {
       signal: AbortSignal.timeout(8000),
-      headers: { 'User-Agent': 'bread_world/0.1 (local dev prototype)' },
+      headers: { 'User-Agent': 'simple_rpg_engine/0.1 (local dev prototype)' },
     });
     if (!res.ok) return null;
     const arr = await res.json();

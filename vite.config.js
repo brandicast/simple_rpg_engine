@@ -165,7 +165,7 @@ function gamePackPlugin(mode) {
   const reverseVirtual = new Map(Object.entries(VIRTUAL_IDS).map(([k, v]) => [v, `\0${v}`]));
 
   return {
-    name: 'bread-world-game-pack',
+    name: 'simple-rpg-engine-game-pack',
     resolveId(id) {
       return reverseVirtual.get(id) || null;
     },
@@ -208,7 +208,7 @@ function gamePackPlugin(mode) {
 }
 
 /**
- * 讓任何結尾為 `/iamgod` 的路徑（支援任意前綴，如 `/iamgod`、`/bread_world/iamgod/`）
+ * 讓任何結尾為 `/iamgod` 的路徑（支援任意前綴，如 `/iamgod`、`/simple_rpg_engine/iamgod/`）
  * 在 dev 與 preview 模式都回傳 SPA index.html，並修正前綴路徑下的相對資源請求
  */
 function godRouteFallbackPlugin() {

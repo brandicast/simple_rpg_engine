@@ -20,9 +20,9 @@ const THEME_MAP = {
 
 export const VALID_NPC_STYLES = ['blocky', 'storybook'];
 
-const THEME_STORAGE_KEY = 'bread_world.theme.v1';
-const NPC_STYLE_STORAGE_KEY = 'bread_world.npc_style.v1';
-const POSTPROCESS_STORAGE_KEY = 'bread_world.postprocess.v1';
+const THEME_STORAGE_KEY = 'simple_rpg_engine.theme.v1';
+const NPC_STYLE_STORAGE_KEY = 'simple_rpg_engine.npc_style.v1';
+const POSTPROCESS_STORAGE_KEY = 'simple_rpg_engine.postprocess.v1';
 
 let activeThemeId = 'ghibli';
 let npcStylePreference = 'auto'; // 'auto' | 'blocky' | 'storybook'

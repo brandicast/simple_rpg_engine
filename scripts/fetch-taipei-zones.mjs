@@ -391,7 +391,7 @@ async function fetchZoneFromOsm(zone) {
   const res = await fetch(url, {
     signal: AbortSignal.timeout(22000),
     headers: {
-      'User-Agent': 'bread_world/0.2 (local dev prototype)',
+      'User-Agent': 'simple_rpg_engine/0.2 (local dev prototype)',
       Accept: 'application/json',
     },
   });
@@ -658,7 +658,7 @@ async function fetchDaanEnrichment(zone, roads, legacyBuildings) {
   const res = await fetch(url, {
     signal: AbortSignal.timeout(22000),
     headers: {
-      'User-Agent': 'bread_world/0.2 (local dev prototype)',
+      'User-Agent': 'simple_rpg_engine/0.2 (local dev prototype)',
       Accept: 'application/json',
     },
   });

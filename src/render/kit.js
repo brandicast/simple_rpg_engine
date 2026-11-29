@@ -144,7 +144,7 @@ export function applyThemeShaderHook(mat) {
   mat.userData = mat.userData || {};
   mat.userData.themeHooked = true;
   const craftzColors = syncMaterialCraftzColors(mat);
-  mat.customProgramCacheKey = () => 'bread-world-toon-theme-v4';
+  mat.customProgramCacheKey = () => 'simple-rpg-engine-toon-theme-v4';
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = THEME_SHADER_UNIFORMS.uTime;
     shader.uniforms.uGhibliBlend = THEME_SHADER_UNIFORMS.uGhibliBlend;

@@ -1,6 +1,6 @@
-# 麵包探險記（`bread_world`）
+# `simple_rpg_engine`
 
-**`bread_world`** 是一個「**主程式引擎、遊戲資料包與獨立內容工具完全分離**」的 3D 實景探索遊戲專案（Three.js + Vite），全面採 **吉卜力三種視覺風格**（手繪水彩預設、四階色塊、油畫厚塗），並內建 **台北、台中、高雄與屏東共 12 大實景生活圈**。
+**`simple_rpg_engine`** 是一個「**主程式引擎、遊戲資料包與獨立內容工具完全分離**」的 3D 實景探索 RPG 引擎（Three.js + Vite），全面採 **吉卜力三種視覺風格**（手繪水彩預設、四階色塊、油畫厚塗），並內建 **台北、台中、高雄與屏東共 12 大實景生活圈**。
 
 ---
 
@@ -19,7 +19,7 @@
 ```powershell
 npm install
 
-# 1) 啟動完整遊戲（載入目前啟用的遊戲資料包，如 game-packs/bread-adventure/）
+# 1) 啟動完整遊戲（載入目前 active-pack.json 啟用的遊戲資料包，例如 game-packs/<pack-id>/）
 npm run dev
 
 # 2) 僅啟動主程式引擎（無資料包獨立參考模式：僅 default-hero 與預設參考模型）
@@ -30,13 +30,23 @@ npm run tools
 ```
 
 - **一般玩家入口**：`http://localhost:5173`（或同區網手機／平板開啟），畫面純淨無開發工具。
-- **管理控制面板**：任何以 **`/iamgod`** 結尾的路徑（如 `/iamgod`、`/bread_world/iamgod`、`#/iamgod`），開放吉卜力三主題切換、主角更換、氣象／日夜設定、生活圈傳送與「選取大樓」。
+- **管理控制面板**：任何以 **`/iamgod`** 結尾的路徑（如 `/iamgod`、`/simple_rpg_engine/iamgod`、`#/iamgod`），開放吉卜力三主題切換、主角更換、氣象／日夜設定、生活圈傳送與「選取大樓」。
 - **以指定資料包打包另一款遊戲**：
   ```powershell
   $env:GAME_PACK = 'my-other-game'   # 或外部絕對路徑 D:\games\my-other-game
   npm run check; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
   npm run build; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
   ```
+
+---
+
+## GitHub Pages 線上預覽（預設參考模型）
+
+本倉庫於 [`docs/index.html`](./docs/index.html) 內建純主程式引擎參考模式（`vite --mode standalone`）的靜態建置成果，只包含預設參考主角 `default-hero`、預設參考物件 `sample-pavilion` 與共享台灣實景底圖，不包含任何私人資料包內容：
+
+1. 在 GitHub Repository 的 **Settings ➔ Pages** 中，將 **Source** 設為 **`Deploy from a branch`**，分支選擇 **`main`**、資料夾選擇 **`/docs`**。
+2. 部署完成後，開啟專案 Pages 網址即可直接操作預設參考模型（加上 `#/iamgod` 即可開啟右側管理面板與切換吉卜力三種風格）。
+3. 若主程式引擎有更新，執行 `npm run build:pages` 即可重新建置 `docs/index.html` 與 `docs/assets/`（同時完整保留 `docs/` 下的所有 Markdown 文件）。
 
 ---
 
@@ -48,7 +58,7 @@ npm run tools
 | --- | --- | --- |
 | **主程式引擎** | [src/README.md](./src/README.md) | 獨立參考模式、無環虛擬模組接口（`virtual:game-pack-*`）與 `@engine/*` API |
 | **遊戲資料包** | [game-packs/README.md](./game-packs/README.md) | `game.json` 規格、資料包目錄結構與換包成新遊戲流程 |
-|  | [game-packs/bread-adventure/README.md](./game-packs/bread-adventure/README.md) | 預設資料包「麵包探險記」內容盤點 |
+|  | `game-packs/<pack-id>/README.md` | 各遊戲資料包獨立內容盤點（本機私有或外部掛載資料包各自維護） |
 | **獨立工具與建模** | [tools/README.md](./tools/README.md) | 整合工坊（`5180`）＋三大獨立工具架構與 `tool-utils.mjs` 安全邊界 |
 |  | [tools/docs/PHOTO_WORKFLOW.md](./tools/docs/PHOTO_WORKFLOW.md) | 靠照片建模 AI 協作閉環（主角／場景／物件／NPC） |
 |  | [tools/docs/CONTENT_SPECS.md](./tools/docs/CONTENT_SPECS.md) | 建築 `info.json`、無樓梯選層、NPC 外觀自動解析、`appearAfterQuests` 與 GPS CSV 規格 |
@@ -68,6 +78,7 @@ npm run tools
 
 - `npm run dev` / `npm run build` / `npm run preview`：以啟用資料包啟動開發伺服器、打包 `dist/` 與預覽正式版
 - `npm run dev:engine` / `npm run build:engine` / `npm run check:engine`：以純主程式引擎（無資料包、僅 `default-hero` 與預設參考模型）運行、建置與檢查
+- `npm run build:pages`：以純主程式參考模式建置 `docs/index.html`（供 GitHub Pages `/docs` 直接展示預設參考模型）
 - `npm run tools`：啟動整合內容製作工坊（`http://127.0.0.1:5180`）
 - `npm run game-pack -- list|use|create`：列出、切換或建立新的遊戲資料包
 - `npm run check`：驗證共享引擎與目前啟用資料包的全部物件、NPC、主角模型、任務與 `game.json`（0 違規）

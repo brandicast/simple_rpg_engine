@@ -1,5 +1,5 @@
 /**
- * 麵包探險記 — 整合內容製作工坊伺服器（tools/studio/）
+ * simple_rpg_engine — 整合內容製作工坊伺服器（tools/studio/）
  * 整合「遊戲資料包管理（game-packs/）」、「NPC 管理」、「任務編輯器」、「3D 建模工作台」，預設埠 5180
  */
 import fs from 'node:fs';
@@ -110,7 +110,7 @@ export function createStudioApiHandler() {
       const pack = getActiveGamePack();
       sendJson(res, 200, {
         ok: true,
-        app: 'bread-world-studio',
+        app: 'simple-rpg-engine-studio',
         activePackId: pack.id,
         modules: ['pack', 'npcs', 'quests', 'models'],
       });
@@ -194,7 +194,7 @@ export function createStudioApiHandler() {
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
   startToolServer({
-    name: '麵包探險記・整合內容製作工坊',
+    name: 'simple_rpg_engine・整合內容製作工坊',
     defaultPort: 5180,
     publicDir: PUBLIC_DIR,
     handleApi: createStudioApiHandler(),
