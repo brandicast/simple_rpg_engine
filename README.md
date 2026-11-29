@@ -86,3 +86,41 @@ npm run tools
 - `npm run new-object` / `npm run new-npc` / `npm run new-player`：快速建立資料包模組模板（加 `--engine` 建於共享引擎目錄）
 - `npm run fetch-zones`：更新 OSM 分區圖資與便利商店
 - `npm run bump-version -- <tag> "<摘要>"`：遞增當日版號並寫入 `src/core/version.js`
+
+## Docker 部署
+
+本專案已提供 Docker 支援，透過 `Dockerfile` 與 `docker-compose.yml` 可快速在容器中執行主程式、工具或兩者同時。
+
+### 建置映像
+
+```bash
+docker compose build   # 產生 simple_rpg_engine 映像
+```
+
+### 執行
+
+> **RUN_MODE** 控制要啟動的服務，可設定為 `engine`、`tools` 或 `both`（預設）。
+
+#### 同時啟動引擎與工具（預設）
+
+```bash
+docker compose up -d   # 或 docker compose up
+```
+
+#### 只啟動主程式引擎
+
+```bash
+docker compose up -d -e RUN_MODE=engine
+```
+
+#### 只啟動內容製作工坊
+
+```bash
+docker compose up -d -e RUN_MODE=tools
+```
+
+### 重要說明
+
+- `./game-packs` 目錄會以 **bind mount** 方式掛載至容器內的 `/app/game-packs`，因此在主機上對資料包的變更會即時反映於容器。
+- 容器會公開 Vite 開發埠 `5173`（引擎）與工具埠 `5180‑5183`，可於瀏覽器分別存取 `http://localhost:5173` 與 `http://localhost:5180`。
+- 如需僅供生產環境的靜態網站，可自行改寫 Dockerfile 使用 `npm run preview` 或其他輕量 HTTP 伺服器。
