@@ -1,0 +1,36 @@
+{
+  "name": "simple_rpg_engine",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "麵包探險記（bread_world）：吉卜力手繪風格 3D 實景探索世界與照片建模協作閉環",
+  "scripts": {
+    "dev": "vite",
+    "dev:engine": "vite --mode standalone",
+    "build": "vite build",
+    "build:engine": "vite build --mode standalone",
+    "preview": "vite preview",
+    "check": "node scripts/check.mjs",
+    "check:engine": "node scripts/check.mjs --standalone",
+    "fetch-map": "node scripts/fetch-taipei-osm.mjs",
+    "fetch-zones": "node scripts/fetch-taipei-zones.mjs",
+    "new-object": "node scripts/new-object.mjs",
+    "new-player": "node scripts/new-player.mjs",
+    "new-npc": "node scripts/new-npc.mjs",
+    "batch-npcs": "node scripts/batch-import-npcs.mjs",
+    "sync-inbox": "node scripts/sync-inbox.mjs",
+    "game-pack": "node scripts/game-pack.mjs",
+    "bump-version": "node scripts/bump-version.mjs",
+    "tools": "node tools/studio/server.mjs",
+    "tool:studio": "node tools/studio/server.mjs",
+    "tool:quests": "node tools/quest-editor/server.mjs",
+    "tool:batch-npcs": "node tools/batch-npc-importer/server.mjs",
+    "tool:model-builder": "node tools/model-builder/server.mjs"
+  },
+  "dependencies": {
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "vite": "^6.0.0"
+  }
+}

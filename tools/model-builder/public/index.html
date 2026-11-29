@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>麵包探險記 — 獨立 3D 建模工作台</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div>
+        <h1>🏗️ 麵包探險記 — 獨立 3D 建模工作台</h1>
+        <p class="subtitle">
+          直接編輯 <code>photos-inbox/</code>（建築物件、分區 NPC、主角模型）並上傳參考照，一鍵同步生成與規範驗證
+        </p>
+      </div>
+      <div class="topbar-actions">
+        <button id="btn-refresh" class="btn">重新掃描工作區</button>
+        <label class="chk-inline"><input id="chk-force-sync" type="checkbox" /> 強制全部重建 (--force)</label>
+        <button id="btn-sync-inbox" class="btn btn-primary">⚡ 執行 sync-inbox + check</button>
+      </div>
+    </header>
+
+    <nav class="tabs">
+      <button type="button" class="tab-btn active" data-tab="object">🏠 場景物件 / 建築建模</button>
+      <button type="button" class="tab-btn" data-tab="npc">🧑 分區 NPC 建模</button>
+      <button type="button" class="tab-btn" data-tab="player">🧸 主角模型建立</button>
+    </nav>
+
+    <main class="container">
+      <!-- 分頁 1：場景物件 / 建築 -->
+      <section id="tab-object" class="tab-panel active">
+        <div class="grid-layout">
+          <aside class="card">
+            <strong>現有收件匣資料夾（<code>photos-inbox/models/</code>）</strong>
+            <div id="models-inbox-list" class="list-box"></div>
+            <hr />
+            <strong>或直接建立純手寫佔位模組（<code>new-object</code>）</strong>
+            <div class="mini-form">
+              <input id="scaf-id" placeholder="英文 ID，例：bread-cart" />
+              <input id="scaf-name" placeholder="中文名稱，例：行動麵包車" />
+              <div class="row-2">
+                <input id="scaf-x" type="number" step="0.1" value="10" placeholder="X" />
+                <input id="scaf-z" type="number" step="0.1" value="-8" placeholder="Z" />
+              </div>
+              <select id="scaf-cat">
+                <option value="building">building（建築）</option>
+                <option value="landmark">landmark（地標）</option>
+                <option value="prop">prop（道具）</option>
+              </select>
+              <label class="chk-inline"><input id="scaf-inter" type="checkbox" checked /> 可互動 (--interactive)</label>
+              <button id="btn-scaf-obj" type="button" class="btn btn-accent">建立手寫骨架</button>
+            </div>
+          </aside>
+
+          <section class="card">
+            <div class="grid-2">
+              <label class="field"><span>收件匣資料夾名稱</span><input id="m-folder" value="demo-bakery" /></label>
+              <label class="field"><span>英文 ID（小寫＋連字號）</span><input id="m-id" value="demo-bakery" /></label>
+              <label class="field"><span>中文顯示名稱</span><input id="m-name" value="街角烘焙坊" /></label>
+              <label class="field"><span>分類</span>
+                <select id="m-category">
+                  <option value="building">building</option>
+                  <option value="landmark">landmark</option>
+                  <option value="prop">prop</option>
+                </select>
+              </label>
+              <label class="field"><span>所屬分區</span><input id="m-district" value="daan" /></label>
+              <label class="field"><span>面向 (e/w/s/n)</span>
+                <select id="m-facing">
+                  <option value="s">s（南）</option>
+                  <option value="e">e（東）</option>
+                  <option value="w">w（西）</option>
+                  <option value="n">n（北）</option>
+                </select>
+              </label>
+              <label class="field"><span>世界座標 X, Z</span><input id="m-coords" value="18, -12" /></label>
+              <label class="field"><span>OSM 建物編號（選填）</span><input id="m-osmid" placeholder="例如：364546008" /></label>
+              <label class="field"><span>尺寸 W, D, H (m，選填)</span><input id="m-size" value="" placeholder="留空依 OSM 與樓層自動計算" /></label>
+              <label class="field"><span>建築主色 (#hex)</span><input id="m-color" value="#f4ead5" /></label>
+              <label class="field"><span>互動按鈕文字</span><input id="m-inter-label" value="查看街角烘焙坊" /></label>
+              <label class="field"><span>互動介紹文字</span><input id="m-inter-text" value="每天早上現烤出爐的菠蘿與歐式麵包！" /></label>
+            </div>
+            <div class="row-checks">
+              <label class="chk-inline"><input id="m-inter-on" type="checkbox" checked /> 啟用互動</label>
+              <label class="chk-inline"><input id="m-enterable" type="checkbox" checked /> 可進入室內</label>
+              <label class="chk-inline">樓層數 <input id="m-floors" type="number" min="1" max="30" value="2" style="width:62px" /></label>
+              <label class="chk-inline"><input id="m-stairs" type="checkbox" checked /> 含樓梯</label>
+              <label class="chk-inline"><input id="m-rooftop" type="checkbox" checked /> 可上頂樓 (RF)</label>
+            </div>
+            <label class="field"><span>外觀設計描述</span><textarea id="m-desc" rows="2">暖米白磚牆搭配深綠木框櫥窗與條紋遮雨棚。</textarea></label>
+            <label class="field"><span>上傳參考照片（PNG/JPG/WEBP，存於收件匣資料夾，不進遊戲貼圖）</span><input id="m-photos" type="file" accept="image/*" multiple /></label>
+            <div class="actions-bar">
+              <button id="btn-save-model" type="button" class="btn btn-accent">儲存 info.json 至收件匣</button>
+              <button id="btn-save-sync-model" type="button" class="btn btn-primary">💾 儲存並立即 sync-inbox + check</button>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <!-- 分頁 2：分區 NPC -->
+      <section id="tab-npc" class="tab-panel">
+        <div class="grid-layout">
+          <aside class="card">
+            <strong>現有 NPC 收件匣（<code>photos-inbox/npcs/</code>）</strong>
+            <div id="npcs-inbox-list" class="list-box"></div>
+          </aside>
+
+          <section class="card">
+            <div class="grid-2">
+              <label class="field"><span>收件匣資料夾名稱</span><input id="n-folder" value="麵包師傅阿麥" /></label>
+              <label class="field"><span>NPC ID（小寫＋連字號）</span><input id="n-id" value="npc-baker-mai" /></label>
+              <label class="field"><span>顯示名稱</span><input id="n-name" value="麵包師傅阿麥" /></label>
+              <label class="field"><span>所屬分區 (district)</span>
+                <select id="n-district">
+                  <option value="daan">daan（大安區）</option>
+                  <option value="zhongzheng">zhongzheng（中正區）</option>
+                  <option value="wenshan">wenshan（文山區）</option>
+                  <option value="taichung">taichung（台中區）</option>
+                </select>
+              </label>
+              <label class="field"><span>座標 X, Z</span><input id="n-coords" value="16, -8" /></label>
+              <label class="field"><span>面向 (e/w/s/n)</span>
+                <select id="n-facing">
+                  <option value="s">s（南）</option>
+                  <option value="e">e（東）</option>
+                  <option value="w">w（西）</option>
+                  <option value="n">n（北）</option>
+                </select>
+              </label>
+              <label class="field"><span>種類 (archetype)</span>
+                <select id="n-archetype">
+                  <option value="human">human（人形）</option>
+                  <option value="cat">cat（貓）</option>
+                  <option value="dog">dog（狗）</option>
+                  <option value="cow">cow（乳牛）</option>
+                  <option value="horse">horse（馬）</option>
+                  <option value="pig">pig（小豬）</option>
+                  <option value="robot">robot（機器人）</option>
+                  <option value="plush">plush（布偶）</option>
+                </select>
+              </label>
+              <label class="field"><span>性別 (gender)</span>
+                <select id="n-gender">
+                  <option value="male">male（男）</option>
+                  <option value="female">female（女）</option>
+                  <option value="neutral">neutral（中性）</option>
+                </select>
+              </label>
+              <label class="field"><span>待機動作（animation）</span>
+                <select id="n-anim">
+                  <option value="none">none（無動作 / 靜止）</option>
+                  <option value="idle">idle（自然呼吸）</option>
+                  <option value="wave">wave（舉右手向前揮手）</option>
+                  <option value="nod">nod（點頭致意）</option>
+                  <option value="bounce">bounce（原地彈跳）</option>
+                  <option value="cheer">cheer（雙手高舉歡呼）</option>
+                  <option value="look">look（左右張望）</option>
+                </select>
+              </label>
+            </div>
+            <label class="field"><span>外觀文字描述（髮型／配色／服飾／配件皆由此自動生成）</span><textarea id="n-desc" rows="2">短髮男子，戴白色廚師帽、穿米白襯衫與橘棕色圍裙的親切麵包師傅。</textarea></label>
+            <label class="field"><span>開場對話問候語 (greeting)</span><textarea id="n-greeting" rows="2">剛出爐的牛奶吐司香氣最棒了，想先逛逛民輝公園嗎？</textarea></label>
+            <div class="field"><span>出現前置任務（選填・複選，全完成後此 NPC 才出現）</span><div id="n-appear-quests" style="display:flex;flex-wrap:wrap;gap:6px;padding:6px;border:1px solid #c9b79c;border-radius:8px;background:#fbf7ee"></div></div>
+            <label class="field"><span>上傳 NPC 參考照</span><input id="n-photos" type="file" accept="image/*" multiple /></label>
+            <div class="actions-bar">
+              <button id="btn-save-npc" type="button" class="btn btn-accent">儲存 info.json 至收件匣</button>
+              <button id="btn-save-sync-npc" type="button" class="btn btn-primary">💾 儲存並立即 sync-inbox + check</button>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <!-- 分頁 3：主角模型 -->
+      <section id="tab-player" class="tab-panel">
+        <div class="grid-layout">
+          <aside class="card">
+            <strong>已建置主角模型（<code>src/actors/player-models/</code>）</strong>
+            <div id="built-players-list" class="list-box"></div>
+          </aside>
+          <section class="card">
+            <div class="grid-2">
+              <label class="field"><span>新主角英文 ID（例：bread-cat）</span><input id="p-id" placeholder="例：bread-cat" /></label>
+              <label class="field"><span>新主角中文名稱（例：麵包貓探險家）</span><input id="p-name" placeholder="例：麵包貓探險家" /></label>
+            </div>
+            <label class="field"><span>上傳參考照片至 photos-inbox/player/&lt;id&gt;/（選填）</span><input id="p-photos" type="file" accept="image/*" multiple /></label>
+            <div class="actions-bar">
+              <button id="btn-scaf-player" type="button" class="btn btn-primary">🧸 建立主角模型模板（new-player + check）</button>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <section class="card log-card">
+        <strong>CLI 同步與驗證輸出日誌</strong>
+        <pre id="cli-log">就緒。</pre>
+      </section>
+    </main>
+
+    <footer id="status-bar" class="status-bar">就緒。</footer>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

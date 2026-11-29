@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>麵包探險記 — 獨立任務編輯器工具</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div>
+        <h1>📋 麵包探險記 — 獨立任務編輯器</h1>
+        <p class="subtitle">獨立於主程式運作，直接讀寫主專案 <code>src/world/quests/*.js</code> 任務資料包</p>
+      </div>
+      <div class="topbar-actions">
+        <button id="btn-reload" class="btn">重新讀取專案</button>
+        <button id="btn-new-pack" class="btn">+ 新增任務包檔</button>
+        <button id="btn-export-json" class="btn">匯出此包 JSON</button>
+        <button id="btn-save-pack" class="btn btn-primary">💾 直接寫回專案任務包</button>
+      </div>
+    </header>
+
+    <main class="layout">
+      <aside class="sidebar">
+        <section class="card">
+          <label class="field">
+            <span>任務資料包（<code>src/world/quests/</code>）</span>
+            <select id="select-pack"></select>
+          </label>
+          <div class="pack-actions">
+            <button id="btn-add-quest" class="btn btn-accent">+ 新增任務</button>
+            <button id="btn-delete-pack" class="btn btn-danger">刪除任務包</button>
+          </div>
+        </section>
+
+        <section class="card list-card">
+          <div class="card-head">
+            <strong>包內任務清單</strong>
+            <span id="quest-count-pill" class="pill">0 筆</span>
+          </div>
+          <div id="quest-list" class="quest-list"></div>
+        </section>
+      </aside>
+
+      <section class="editor-pane card">
+        <div id="editor-empty" class="empty-state">請選擇左側任務，或點擊「+ 新增任務」。</div>
+        <form id="quest-form" class="quest-form" style="display: none">
+          <div class="grid-2">
+            <label class="field">
+              <span>任務 ID（英文識別碼）</span>
+              <input id="q-id" type="text" required placeholder="例如：q-daan-bread-walk" />
+            </label>
+            <label class="field">
+              <span>任務標題</span>
+              <input id="q-title" type="text" required placeholder="例如：尋找巷口剛出爐麵包" />
+            </label>
+            <label class="field">
+              <span>任務分類</span>
+              <select id="q-category">
+                <option value="main">主線（main）</option>
+                <option value="side">支線（side）</option>
+                <option value="explore">探索（explore）</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>發佈任務 NPC（選填）</span>
+              <select id="q-giver"></select>
+            </label>
+            <label class="field">
+              <span>完成獎勵說明</span>
+              <input id="q-reward" type="text" placeholder="例如：麵包達人稱號" />
+            </label>
+            <label class="check-box">
+              <input id="q-auto-accept" type="checkbox" />
+              <span>滿足前置後自動接取（autoAccept）</span>
+            </label>
+          </div>
+
+          <label class="field">
+            <span>任務說明</span>
+            <textarea id="q-desc" rows="2" placeholder="說明玩家需要完成的內容與背景"></textarea>
+          </label>
+
+          <div class="field">
+            <span>前置任務（prerequisites）</span>
+            <div id="q-prereqs" class="chip-grid"></div>
+          </div>
+
+          <div class="obj-header">
+            <strong>任務目標列表（objectives）</strong>
+            <button id="btn-add-obj" type="button" class="btn btn-accent">+ 新增目標</button>
+          </div>
+          <div id="q-objectives" class="obj-list"></div>
+
+          <div class="form-footer">
+            <button id="btn-duplicate-quest" type="button" class="btn">複製此任務</button>
+            <button id="btn-delete-quest" type="button" class="btn btn-danger">刪除此任務</button>
+          </div>
+        </form>
+      </section>
+    </main>
+
+    <footer id="status-bar" class="status-bar">就緒：尚未修改。</footer>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

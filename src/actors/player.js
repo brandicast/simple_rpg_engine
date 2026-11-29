@@ -1,0 +1,370 @@
+/**
+ * 主角物理與動態替換控制：支援上下左右 / WASD 移動、跳躍、碰撞、高度跟隨與即時切換主角模型
+ */
+import * as THREE from 'three';
+import { scene } from '../core/engine.js';
+import { state } from '../core/state.js';
+import { keys } from '../core/input.js';
+import { resolveCollision } from '../core/collision.js';
+import { getActiveHeightAt, registerPlayerRoot } from '../core/rooms.js';
+import {
+  applyThemeShaderHook,
+  syncMaterialCraftzColors,
+  transformColorForActiveTheme,
+} from '../render/kit.js';
+import { DEFAULT_PLAYER_MODEL_ID, getPlayerModel } from './player-models/index.js';
+
+let root = null;
+let currentDef = null;
+let currentRig = null;
+let walkPhase = 0;
+let playerToonMats = [];
+
+const DUST_GEO = new THREE.SphereGeometry(0.18, 8, 6);
+const STREAK_GEO = new THREE.BoxGeometry(0.035, 0.035, 0.9);
+const dustPool = [];
+const speedStreaks = [];
+let dustTimer = 0;
+let dustCursor = 0;
+let dustSide = 1;
+
+function angleLerp(current, target, t) {
+  let diff = ((target - current + Math.PI) % (Math.PI * 2)) - Math.PI;
+  if (diff < -Math.PI) diff += Math.PI * 2;
+  return current + diff * t;
+}
+
+function isolatePlayerMaterials(group) {
+  for (const oldMat of playerToonMats) {
+    oldMat.dispose?.();
+  }
+  playerToonMats = [];
+  if (!group) return;
+
+  const cloneCache = new Map();
+  group.traverse((child) => {
+    if (!child.isMesh || !child.material) return;
+    child.receiveShadow = false; // 主角不接受環境陰影壓暗
+
+    const mats = Array.isArray(child.material) ? child.material : [child.material];
+    const nextMats = mats.map((m) => {
+      if (!m || !m.isMeshToonMaterial || m.side === THREE.BackSide) return m;
+      if (cloneCache.has(m)) return cloneCache.get(m);
+      const cloned = m.clone();
+      cloned.userData = {
+        ...(cloned.userData || {}),
+        baseColor: m.userData?.baseColor?.isColor ? m.userData.baseColor.clone() : m.color.clone(),
+        themeHooked: false,
+      };
+      delete cloned.userData.craftzColors;
+      transformColorForActiveTheme(cloned.userData.baseColor, cloned.color);
+      cloned.emissive.copy(cloned.color);
+      if (cloned.map) cloned.emissiveMap = cloned.map;
+      cloned.emissiveIntensity = 0.08;
+      applyThemeShaderHook(cloned);
+      cloneCache.set(m, cloned);
+      playerToonMats.push(cloned);
+      return cloned;
+    });
+    child.material = Array.isArray(child.material) ? nextMats : nextMats[0];
+  });
+}
+
+export function refreshPlayerTheme() {
+  for (const m of playerToonMats) {
+    if (m?.userData?.baseColor) {
+      transformColorForActiveTheme(m.userData.baseColor, m.color);
+      m.emissive.copy(m.color);
+      syncMaterialCraftzColors(m);
+    }
+  }
+}
+
+export function setPlayerEnvCompensation(envBrightness = 1) {
+  const b = Math.max(0.35, Math.min(1, envBrightness));
+  const comp = 0.08 + (1 - b) * 0.56;
+  for (const m of playerToonMats) {
+    m.emissiveIntensity = comp;
+  }
+}
+
+export function swapPlayerModel(modelId = state.playerModelId) {
+  const def = getPlayerModel(modelId || DEFAULT_PLAYER_MODEL_ID);
+  if (!def) {
+    console.error(`[player] 找不到可用的主角模型：${modelId}`);
+    return null;
+  }
+
+  if (currentRig?.group && root) {
+    root.remove(currentRig.group);
+  }
+
+  currentDef = def;
+  currentRig = def.build();
+  state.playerModelId = def.id;
+  isolatePlayerMaterials(currentRig?.group);
+
+  if (root && currentRig?.group) {
+    root.add(currentRig.group);
+  }
+  return def;
+}
+
+export function createPlayer() {
+  root = new THREE.Group();
+  root.name = 'player';
+  root.userData.noOcc = true;
+
+  // 腳底圓形淡淡陰影提示（幫助跳躍落地對位）
+  const shadowMat = new THREE.MeshBasicMaterial({
+    color: '#232a4d',
+    transparent: true,
+    opacity: 0.22,
+    depthWrite: false,
+  });
+  const footDisc = new THREE.Mesh(new THREE.CircleGeometry(0.42, 16), shadowMat);
+  footDisc.rotation.x = -Math.PI / 2;
+  footDisc.position.y = 0.02;
+  root.add(footDisc);
+
+  swapPlayerModel(state.playerModelId);
+
+  // 賽璐珞加速煙塵粒子池（加入世界場景）與左右速度線
+  dustPool.length = 0;
+  for (let i = 0; i < 10; i++) {
+    const mat = new THREE.MeshBasicMaterial({
+      color: '#fff8ec',
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    });
+    const mesh = new THREE.Mesh(DUST_GEO, mat);
+    mesh.visible = false;
+    scene.add(mesh);
+    dustPool.push({ mesh, mat, life: 0, maxLife: 0.42, vx: 0, vy: 0, vz: 0 });
+  }
+
+  speedStreaks.length = 0;
+  for (const [sx, sy, sz] of [
+    [-0.48, 0.72, -0.55],
+    [0.48, 0.72, -0.55],
+  ]) {
+    const mat = new THREE.MeshBasicMaterial({
+      color: '#ffffff',
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    });
+    const streak = new THREE.Mesh(STREAK_GEO, mat);
+    streak.position.set(sx, sy, sz);
+    streak.visible = false;
+    root.add(streak);
+    speedStreaks.push({ mesh: streak, mat, baseX: sx, baseY: sy, baseZ: sz });
+  }
+
+  root.position.set(state.player.x, state.player.y, state.player.z);
+  root.rotation.y = state.player.yaw;
+  scene.add(root);
+  registerPlayerRoot(root);
+  return root;
+}
+
+export function getPlayerRoot() {
+  return root;
+}
+
+export function updatePlayer(dt) {
+  if (!root) return;
+
+  const p = state.player;
+  const dialogOpen = Boolean(state.dialog) || !state.gameStarted;
+
+  // 依攝影機水平偏航角換算「前後左右」移動方向（結合鍵盤與行動裝置虛擬搖桿，對話開啟或未開始遊戲時暫停移動）
+  let forward = 0;
+  let right = 0;
+  if (!dialogOpen) {
+    if (keys.has('ArrowUp') || keys.has('KeyW')) forward += 1;
+    if (keys.has('ArrowDown') || keys.has('KeyS')) forward -= 1;
+    if (keys.has('ArrowRight') || keys.has('KeyD')) right += 1;
+    if (keys.has('ArrowLeft') || keys.has('KeyA')) right -= 1;
+    forward += state.input?.joyY || 0;
+    right += state.input?.joyX || 0;
+  }
+
+  const inRoom = state.currentRoom !== 'world';
+  const sprinting = keys.has('ShiftLeft') || keys.has('ShiftRight') || Boolean(state.input?.touchSprint);
+  const joyMag = Math.min(1, Math.hypot(state.input?.joyX || 0, state.input?.joyY || 0));
+  const rawMag = Math.hypot(forward, right);
+  const moveScale = keys.has('ArrowUp') || keys.has('ArrowDown') || keys.has('ArrowLeft') || keys.has('ArrowRight') || keys.has('KeyW') || keys.has('KeyS') || keys.has('KeyA') || keys.has('KeyD')
+    ? 1
+    : joyMag > 0.08
+      ? joyMag
+      : 0;
+  const speed = inRoom
+    ? sprinting
+      ? 11
+      : 5.8
+    : sprinting
+      ? 38
+      : 8.5;
+  p.moving = rawMag > 0.08 && moveScale > 0;
+  p.sprinting = p.moving && sprinting;
+  p.sprintBlend = p.sprintBlend + ((p.sprinting ? 1 : 0) - (p.sprintBlend || 0)) * Math.min(1, dt * 9);
+
+  if (p.moving) {
+    const nf = forward / rawMag;
+    const nr = right / rawMag;
+
+    const camYaw = state.camera.yaw;
+    const dirX = -Math.sin(camYaw) * nf + Math.cos(camYaw) * nr;
+    const dirZ = -Math.cos(camYaw) * nf - Math.sin(camYaw) * nr;
+
+    const moveDist = speed * moveScale * dt;
+    const substeps = Math.max(1, Math.ceil(moveDist / 0.75));
+    const stepX = (dirX * moveDist) / substeps;
+    const stepZ = (dirZ * moveDist) / substeps;
+    let curX = p.x;
+    let curZ = p.z;
+    for (let i = 0; i < substeps; i++) {
+      const resolved = resolveCollision(curX + stepX, curZ + stepZ, 0.42, p.y);
+      curX = resolved.x;
+      curZ = resolved.z;
+    }
+    p.x = curX;
+    p.z = curZ;
+
+    const targetYaw = Math.atan2(dirX, dirZ);
+    p.yaw = angleLerp(p.yaw, targetYaw, Math.min(1, dt * 14));
+  }
+
+  // 跳躍與重力（支援空白鍵與行動裝置跳躍按鈕）
+  const wantsJump = keys.has('Space') || Boolean(state.input?.touchJump);
+  if (state.input) state.input.touchJump = false;
+  if (!dialogOpen && wantsJump && p.grounded) {
+    p.vy = 7.2;
+    p.grounded = false;
+  }
+
+  p.vy -= 20 * dt;
+  p.y += p.vy * dt;
+
+  const floorY = getActiveHeightAt(p.x, p.z, p.y);
+  if (p.y <= floorY) {
+    p.y = floorY;
+    p.vy = 0;
+    p.grounded = true;
+  } else if (p.grounded && p.y - floorY <= 0.65) {
+    // 沿樓梯往下走時平滑貼齊階面
+    p.y = floorY;
+    p.vy = 0;
+  } else if (p.grounded && floorY - p.y <= 0.45) {
+    p.y = floorY;
+  }
+
+  root.position.set(p.x, p.y, p.z);
+  root.rotation.y = p.yaw;
+
+  // 更新加速煙塵粒子與速度線特效
+  const sb = p.sprintBlend || 0;
+  const allowOutdoorVfx = state.currentRoom === 'world';
+  if (allowOutdoorVfx && p.grounded && sb > 0.35 && p.moving) {
+    dustTimer += dt;
+    if (dustTimer >= 0.065) {
+      dustTimer = 0;
+      const item = dustPool[dustCursor];
+      dustCursor = (dustCursor + 1) % dustPool.length;
+      if (item) {
+        dustSide *= -1;
+        const sinY = Math.sin(p.yaw);
+        const cosY = Math.cos(p.yaw);
+        item.mesh.position.set(
+          p.x - sinY * 0.45 + cosY * dustSide * 0.22,
+          p.y + 0.14,
+          p.z - cosY * 0.45 - sinY * dustSide * 0.22
+        );
+        item.vx = -sinY * (1.2 + Math.random() * 0.9);
+        item.vy = 0.85 + Math.random() * 0.55;
+        item.vz = -cosY * (1.2 + Math.random() * 0.9);
+        item.maxLife = 0.38;
+        item.life = item.maxLife;
+        item.mesh.scale.setScalar(0.65);
+        item.mesh.visible = true;
+      }
+    }
+  } else {
+    dustTimer = 0;
+  }
+
+  for (const item of dustPool) {
+    if (!allowOutdoorVfx || item.life <= 0) {
+      item.mesh.visible = false;
+      item.life = 0;
+      continue;
+    }
+    item.life -= dt;
+    if (item.life <= 0) {
+      item.mesh.visible = false;
+      continue;
+    }
+    const progress = 1 - item.life / item.maxLife;
+    item.mesh.position.x += item.vx * dt;
+    item.mesh.position.y += item.vy * dt;
+    item.mesh.position.z += item.vz * dt;
+    const sc = 0.65 + progress * 1.15;
+    item.mesh.scale.setScalar(sc);
+    item.mat.opacity = 0.72 * (1 - progress);
+  }
+
+  const streakOpacity = allowOutdoorVfx && sb > 0.35 ? ((sb - 0.35) / 0.65) * 0.48 : 0;
+  for (let i = 0; i < speedStreaks.length; i++) {
+    const sItem = speedStreaks[i];
+    if (streakOpacity <= 0.02) {
+      sItem.mesh.visible = false;
+      continue;
+    }
+    sItem.mesh.visible = true;
+    const pulse = 0.8 + 0.3 * Math.sin(walkPhase * 1.6 + i * 2.1);
+    sItem.mesh.scale.set(1, 1, 0.75 + sb * 0.55 * pulse);
+    sItem.mesh.position.set(
+      sItem.baseX,
+      sItem.baseY + Math.sin(walkPhase + i) * 0.04,
+      sItem.baseZ - 0.12 * pulse
+    );
+    sItem.mat.opacity = streakOpacity;
+  }
+
+  // 若主角模型有自訂 animate() 則優先呼叫；否則套用預設雙足擺臂動畫
+  if (typeof currentDef?.animate === 'function') {
+    currentDef.animate(dt, p, currentRig);
+    return;
+  }
+
+  if (!currentRig) return;
+  const { bodyPivot, leftLeg, rightLeg, leftArm, rightArm } = currentRig;
+
+  if (p.moving && p.grounded) {
+    walkPhase += dt * (12 + sb * 11);
+    const s = Math.sin(walkPhase);
+    const swing = s * (0.65 + sb * 0.45);
+    if (leftLeg) leftLeg.rotation.x = swing;
+    if (rightLeg) rightLeg.rotation.x = -swing;
+    if (leftArm) leftArm.rotation.x = -swing * 0.85 - sb * 0.25;
+    if (rightArm) rightArm.rotation.x = swing * 0.85 - sb * 0.25;
+    if (bodyPivot) {
+      bodyPivot.position.y = Math.abs(s) * (0.05 + sb * 0.06);
+      bodyPivot.rotation.x = sb * 0.28;
+      bodyPivot.rotation.y = s * sb * 0.09;
+    }
+  } else {
+    walkPhase += dt * 2.5;
+    if (leftLeg) leftLeg.rotation.x *= 0.8;
+    if (rightLeg) rightLeg.rotation.x *= 0.8;
+    if (leftArm) leftArm.rotation.x *= 0.8;
+    if (rightArm) rightArm.rotation.x *= 0.8;
+    if (bodyPivot) {
+      bodyPivot.position.y = Math.sin(walkPhase) * 0.015;
+      bodyPivot.rotation.x *= 0.8;
+      bodyPivot.rotation.y *= 0.8;
+    }
+  }
+}

@@ -1,0 +1,623 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>麵包探險記 — 整合內容製作工坊</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div>
+        <h1>🧰 麵包探險記 — 整合內容製作工坊 <span id="studio-active-pack-badge" class="pill">載入中...</span></h1>
+        <p class="subtitle">
+          單一視窗整合「遊戲資料包設定／切換」、「NPC 單一新增 &amp; 批次匯入」、「任務編輯」、「3D 建模工作台」（僅本機 127.0.0.1 執行）
+        </p>
+      </div>
+      <nav class="studio-nav" aria-label="主要功能模組">
+        <button type="button" class="nav-btn" data-module="pack">🎮 遊戲資料包</button>
+        <button type="button" class="nav-btn active" data-module="npcs">👥 NPC 管理</button>
+        <button type="button" class="nav-btn" data-module="quests">📋 任務編輯器</button>
+        <button type="button" class="nav-btn" data-module="models">🏗️ 3D 建模工作台</button>
+      </nav>
+    </header>
+
+    <main class="studio-main">
+      <!-- ==================== 模組 0：遊戲資料包管理 ==================== -->
+      <section id="module-pack" class="module-panel">
+        <div class="layout-2col">
+          <section class="card">
+            <div class="card-head">
+              <strong>🎮 切換／建立遊戲資料包（<code>game-packs/</code>）</strong>
+            </div>
+            <div class="grid-2">
+              <label class="field">
+                <span>選擇資料包</span>
+                <select id="p-select-pack"></select>
+              </label>
+              <div class="actions-bar" style="align-self: end">
+                <button id="p-btn-switch" type="button" class="btn btn-primary">切換並重新載入資料包</button>
+              </div>
+            </div>
+            <div id="p-pack-list" class="file-list" style="margin-top: 8px"></div>
+            <hr />
+            <strong>➕ 建立新遊戲資料包骨架</strong>
+            <div class="grid-2" style="margin-top: 6px">
+              <label class="field"><span>新資料包 ID（小寫＋連字號）</span><input id="p-new-id" placeholder="例：taipei-cafe-story" /></label>
+              <label class="field"><span>遊戲名稱</span><input id="p-new-title" placeholder="例：台北咖啡故事" /></label>
+              <label class="field"><span>起始座標 X</span><input id="p-new-x" type="number" step="0.01" value="0" /></label>
+              <label class="field"><span>起始座標 Z</span><input id="p-new-z" type="number" step="0.01" value="0" /></label>
+            </div>
+            <label class="field"><span>起始生活圈名稱</span><input id="p-new-zone" value="大安區・民輝公園" /></label>
+            <div class="actions-bar">
+              <label class="chk-inline"><input id="p-new-activate" type="checkbox" checked /> 建立後立即切換啟用</label>
+              <button id="p-btn-create" type="button" class="btn btn-accent">建立新遊戲資料包</button>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-head">
+              <strong>⚙️ 目前資料包設定（<code>game.json</code>）</strong>
+              <button id="p-btn-save-config" type="button" class="btn btn-primary">💾 儲存 game.json + check</button>
+            </div>
+            <div class="grid-2">
+              <label class="field"><span>遊戲標題 (title)</span><input id="p-cfg-title" /></label>
+              <label class="field"><span>副標題 (subtitle)</span><input id="p-cfg-subtitle" /></label>
+              <label class="field"><span>開場歡迎標題</span><input id="p-cfg-welcome" /></label>
+              <label class="field"><span>存檔命名空間 (saveNamespace)</span><input id="p-cfg-namespace" /></label>
+            </div>
+            <label class="field"><span>開場說明文案</span><textarea id="p-cfg-desc" rows="2"></textarea></label>
+            <hr />
+            <strong>🧍 主角與出生點設定</strong>
+            <div class="grid-2" style="margin-top: 6px">
+              <label class="field"><span>預設主角模型 ID</span><select id="p-cfg-model"></select></label>
+              <label class="field"><span>起始生活圈名稱</span><input id="p-cfg-zone" /></label>
+            </div>
+            <div class="grid-2">
+              <label class="field"><span>GPS 快轉座標（緯度, 經度）</span><input id="p-cfg-gps" placeholder="25.039621, 121.535158" /></label>
+              <div class="actions-bar" style="align-self: end">
+                <button id="p-btn-gps" type="button" class="btn">GPS 轉 X,Z</button>
+              </div>
+            </div>
+            <div class="grid-4">
+              <label class="field"><span>起點 X</span><input id="p-cfg-x" type="number" step="0.01" /></label>
+              <label class="field"><span>起點 Z</span><input id="p-cfg-z" type="number" step="0.01" /></label>
+              <label class="field"><span>面向弧度 (yaw)</span><input id="p-cfg-yaw" type="number" step="0.01" /></label>
+              <label class="field"><span>起點房間 (world / roomId)</span><input id="p-cfg-room" /></label>
+            </div>
+            <div class="grid-4">
+              <label class="field"><span>起點樓層</span><input id="p-cfg-floor" /></label>
+              <label class="field"><span>主角的家物件 ID</span><input id="p-cfg-home-obj" /></label>
+              <label class="field"><span>主角的家房間 ID</span><input id="p-cfg-home-room" /></label>
+              <label class="field"><span>主角的家名稱／預設樓層</span><div class="grid-2"><input id="p-cfg-home-name" /><input id="p-cfg-home-floor" /></div></label>
+            </div>
+          </section>
+        </div>
+      </section>
+      <!-- ==================== 模組 1：NPC 管理 ==================== -->
+      <section id="module-npcs" class="module-panel active">
+        <div class="subtabs-bar">
+          <div class="subtabs">
+            <button type="button" class="subtab-btn active" data-npc-tab="single">➕ 單一新增 NPC（回寫 tools/data/*.csv）</button>
+            <button type="button" class="subtab-btn" data-npc-tab="batch">📦 批次匯入 NPC（photos-inbox/npcs/batch/）</button>
+          </div>
+          <div class="row-actions">
+            <label class="chk-inline"><input id="npc-chk-force" type="checkbox" /> 強制覆寫 (--force)</label>
+            <label class="chk-inline"><input id="npc-chk-reroll" type="checkbox" /> 重骰配色 (--reroll)</label>
+          </div>
+        </div>
+
+        <!-- NPC 子分頁 1：單一新增並寫回 tools/data CSV -->
+        <div id="npc-pane-single" class="subtab-panel active">
+          <div class="layout-2col">
+            <section class="card">
+              <div class="card-head">
+                <strong>單一 NPC 表單 ➔ 回寫 <code>tools/data/*.csv</code></strong>
+                <span id="single-edit-badge" class="pill" style="display: none">編輯既有列</span>
+              </div>
+
+              <div class="grid-2">
+                <label class="field">
+                  <span>選擇既有 CSV 檔案（<code>tools/data/</code>）</span>
+                  <select id="s-csv-select"></select>
+                </label>
+                <label class="field">
+                  <span>儲存目標 CSV 檔名</span>
+                  <input id="s-csv-name" type="text" value="daan.csv" placeholder="例：daan.csv 或 ntut.csv" />
+                </label>
+              </div>
+
+              <div class="grid-2">
+                <label class="field">
+                  <span>名字 *</span>
+                  <input id="s-name" type="text" placeholder="例：北科咖啡老闆" />
+                </label>
+                <label class="field">
+                  <span>性別</span>
+                  <select id="s-gender">
+                    <option value="男">男</option>
+                    <option value="女">女</option>
+                    <option value="中性">中性</option>
+                  </select>
+                </label>
+              </div>
+
+              <div class="grid-3">
+                <label class="field">
+                  <span>GPS 快貼（緯度, 經度）</span>
+                  <input id="s-gps-paste" type="text" placeholder="貼上 25.04245, 121.53561 自動帶入" />
+                </label>
+                <label class="field">
+                  <span>緯度 (lat)</span>
+                  <input id="s-lat" type="text" placeholder="25.039621" />
+                </label>
+                <label class="field">
+                  <span>經度 (lon)</span>
+                  <input id="s-lon" type="text" placeholder="121.535158" />
+                </label>
+              </div>
+
+              <div class="grid-4">
+                <label class="field">
+                  <span>面向</span>
+                  <select id="s-facing">
+                    <option value="s">s（南）</option>
+                    <option value="n">n（北）</option>
+                    <option value="e">e（東）</option>
+                    <option value="w">w（西）</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>種類 (archetype)</span>
+                  <select id="s-archetype">
+                    <option value="human">human（人形）</option>
+                    <option value="cyclist">cyclist（單車騎士）</option>
+                    <option value="cat">cat（貓）</option>
+                    <option value="dog">dog（狗）</option>
+                    <option value="cow">cow（乳牛）</option>
+                    <option value="horse">horse（馬）</option>
+                    <option value="pig">pig（小豬）</option>
+                    <option value="robot">robot（機器人）</option>
+                    <option value="plush">plush（布偶）</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>動作（預設 none）</span>
+                  <select id="s-anim">
+                    <option value="none">none（無動作）</option>
+                    <option value="idle">idle（自然呼吸）</option>
+                    <option value="wave">wave（揮手）</option>
+                    <option value="nod">nod（點頭）</option>
+                    <option value="bounce">bounce（彈跳）</option>
+                    <option value="cheer">cheer（歡呼）</option>
+                    <option value="look">look（張望）</option>
+                    <option value="ride">ride（騎乘）</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>行政區 (district)</span>
+                  <select id="s-district"></select>
+                </label>
+              </div>
+
+              <label class="field">
+                <span>預設說的話</span>
+                <textarea id="s-greeting" rows="2" placeholder="嗨！歡迎來到這裡逛逛喔～"></textarea>
+              </label>
+
+              <label class="field">
+                <span>外表描述（自然語言自動生成髮型／服飾／配件／配色）</span>
+                <textarea id="s-appearance" rows="2" placeholder="例：高大短髮男生，穿深藍運動外套與灰長褲，戴鴨舌帽與耳機"></textarea>
+              </label>
+
+              <div class="field">
+                <span>出現前置任務（選填・複選，全完成後此 NPC 才出現；留空代表開局即出現）</span>
+                <div id="s-appear-quests" class="chip-grid"></div>
+              </div>
+
+              <div class="actions-bar">
+                <button id="btn-s-cancel-edit" type="button" class="btn" style="display: none">取消編輯</button>
+                <button id="btn-s-reset" type="button" class="btn">清空欄位</button>
+                <button id="btn-s-save" type="button" class="btn btn-accent">➕ 寫回 tools/data CSV</button>
+                <button id="btn-s-save-sync" type="button" class="btn btn-primary">💾 寫回 CSV 並匯入遊戲</button>
+              </div>
+            </section>
+
+            <section class="card">
+              <div class="card-head">
+                <div>
+                  <strong id="s-table-title">tools/data/daan.csv 內容預覽</strong>
+                  <span id="s-row-count" class="pill">0 筆</span>
+                </div>
+                <div class="row-actions">
+                  <button id="btn-s-refresh" type="button" class="btn">重新讀取</button>
+                  <button id="btn-s-import-file" type="button" class="btn btn-primary">⚡ 將此 CSV 匯入遊戲</button>
+                </div>
+              </div>
+
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>名字 / 台詞</th>
+                      <th>行政區・面向 / GPS ➔ 世界座標</th>
+                      <th>種類 / 動作</th>
+                      <th>外觀配色與特徵</th>
+                      <th>操作</th>
+                    </tr>
+                  </thead>
+                  <tbody id="s-table-body"></tbody>
+                </table>
+              </div>
+
+              <div class="log-box">
+                <strong>執行結果與 check 日誌</strong>
+                <pre id="npc-cli-log">就緒。</pre>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <!-- NPC 子分頁 2：批次匯入（原 batch-npc-importer 完整功能） -->
+        <div id="npc-pane-batch" class="subtab-panel">
+          <div class="layout-2col">
+            <section class="card">
+              <div class="card-head">
+                <strong>收件匣既有檔案（<code>photos-inbox/npcs/batch/</code>）</strong>
+                <div class="row-actions">
+                  <button id="btn-b-refresh" type="button" class="btn">重新整理</button>
+                  <button id="btn-b-template" type="button" class="btn">載入範本</button>
+                </div>
+              </div>
+              <div id="b-file-list" class="file-list"></div>
+
+              <hr />
+              <div class="grid-2">
+                <label class="field">
+                  <span>儲存檔名（支援 .csv/.tsv/.json/.xlsx）</span>
+                  <input id="b-filename" type="text" value="daan-residents.csv" />
+                </label>
+                <label class="field">
+                  <span>上傳試算表或 JSON</span>
+                  <input id="b-upload" type="file" accept=".csv,.tsv,.xlsx,.json" />
+                </label>
+              </div>
+
+              <label class="field">
+                <span>CSV / TSV / JSON 內容編輯區</span>
+                <textarea id="b-text" rows="11" spellcheck="false"></textarea>
+              </label>
+
+              <div class="actions-bar">
+                <button id="btn-b-preview" type="button" class="btn btn-accent">🔍 預覽解析外觀與動作</button>
+                <button id="btn-b-run-existing" type="button" class="btn">重跑既有批次檔</button>
+                <button id="btn-b-save-import" type="button" class="btn btn-primary">💾 寫入收件匣並立即匯入</button>
+              </div>
+            </section>
+
+            <section class="card">
+              <div class="card-head">
+                <strong>動態外觀與動作預覽</strong>
+                <span id="b-preview-count" class="pill">0 位 NPC</span>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>名稱</th>
+                      <th>區 / 真實 GPS ➔ 世界座標 / 面向</th>
+                      <th>物種 / 性別</th>
+                      <th>動作（預設 none）</th>
+                      <th>解析外觀配色與特徵</th>
+                    </tr>
+                  </thead>
+                  <tbody id="b-preview-body"></tbody>
+                </table>
+              </div>
+
+              <div class="log-box">
+                <strong>執行結果與 check 日誌</strong>
+                <pre id="b-cli-log">尚未執行。</pre>
+              </div>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== 模組 2：任務編輯器 ==================== -->
+      <section id="module-quests" class="module-panel">
+        <div class="subtabs-bar">
+          <div class="row-actions">
+            <strong>任務編輯器（讀寫 <code>src/world/quests/*.js</code>）</strong>
+          </div>
+          <div class="row-actions">
+            <button id="btn-q-reload" type="button" class="btn">重新讀取專案</button>
+            <button id="btn-q-new-pack" type="button" class="btn">+ 新增任務包檔</button>
+            <button id="btn-q-export-json" type="button" class="btn">匯出此包 JSON</button>
+            <button id="btn-q-save-pack" type="button" class="btn btn-primary">💾 直接寫回專案任務包 + check</button>
+          </div>
+        </div>
+
+        <div class="layout-quest">
+          <aside class="sidebar">
+            <section class="card">
+              <label class="field">
+                <span>任務資料包（<code>src/world/quests/</code>）</span>
+                <select id="q-select-pack"></select>
+              </label>
+              <div class="row-actions">
+                <button id="btn-q-add-quest" type="button" class="btn btn-accent">+ 新增任務</button>
+                <button id="btn-q-delete-pack" type="button" class="btn btn-danger">刪除任務包</button>
+              </div>
+            </section>
+
+            <section class="card list-card">
+              <div class="card-head">
+                <strong>包內任務清單</strong>
+                <span id="q-count-pill" class="pill">0 筆</span>
+              </div>
+              <div id="q-list" class="quest-list"></div>
+            </section>
+          </aside>
+
+          <section class="card editor-pane">
+            <div id="q-empty" class="empty-state">請選擇左側任務，或點擊「+ 新增任務」。</div>
+            <form id="q-form" class="quest-form" style="display: none">
+              <div class="grid-2">
+                <label class="field">
+                  <span>任務 ID（英文識別碼）</span>
+                  <input id="q-id" type="text" required placeholder="例如：q-daan-bread-walk" />
+                </label>
+                <label class="field">
+                  <span>任務標題</span>
+                  <input id="q-title" type="text" required placeholder="例如：尋找巷口剛出爐麵包" />
+                </label>
+                <label class="field">
+                  <span>任務分類</span>
+                  <select id="q-category">
+                    <option value="main">主線（main）</option>
+                    <option value="side">支線（side）</option>
+                    <option value="explore">探索（explore）</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>發佈任務 NPC（選填）</span>
+                  <select id="q-giver"></select>
+                </label>
+                <label class="field">
+                  <span>完成獎勵說明</span>
+                  <input id="q-reward" type="text" placeholder="例如：麵包達人稱號" />
+                </label>
+                <label class="check-box">
+                  <input id="q-auto-accept" type="checkbox" />
+                  <span>滿足前置後自動接取（autoAccept）</span>
+                </label>
+              </div>
+
+              <label class="field">
+                <span>任務說明</span>
+                <textarea id="q-desc" rows="2" placeholder="說明玩家需要完成的內容與背景"></textarea>
+              </label>
+
+              <div class="field">
+                <span>前置任務（prerequisites）</span>
+                <div id="q-prereqs" class="chip-grid"></div>
+              </div>
+
+              <div class="section-head">
+                <strong>任務目標列表（objectives）</strong>
+                <button id="btn-q-add-obj" type="button" class="btn btn-accent">+ 新增目標</button>
+              </div>
+              <div id="q-objectives" class="obj-list"></div>
+
+              <div class="section-head">
+                <div>
+                  <strong>任務完成後 NPC 移動與預設對話（onCompleteNpcMoves）</strong>
+                  <span class="muted-hint">可複選多位 NPC，於本任務完成後移至新的室外或室內樓層地點，並套用預設對話。</span>
+                </div>
+                <button id="btn-q-add-move" type="button" class="btn btn-accent">+ 新增 NPC 移動規則</button>
+              </div>
+              <div id="q-npc-moves" class="obj-list"></div>
+
+              <div class="form-footer">
+                <button id="btn-q-dup" type="button" class="btn">複製此任務</button>
+                <button id="btn-q-del" type="button" class="btn btn-danger">刪除此任務</button>
+              </div>
+            </form>
+          </section>
+        </div>
+      </section>
+
+      <!-- ==================== 模組 3：3D 建模工作台 ==================== -->
+      <section id="module-models" class="module-panel">
+        <div class="subtabs-bar">
+          <div class="subtabs">
+            <button type="button" class="subtab-btn active" data-model-tab="object">🏠 場景物件 / 建築建模</button>
+            <button type="button" class="subtab-btn" data-model-tab="npc">🧑 分區 NPC 建模（info.json）</button>
+            <button type="button" class="subtab-btn" data-model-tab="player">🧸 主角模型建立</button>
+          </div>
+          <div class="row-actions">
+            <button id="btn-m-refresh" type="button" class="btn">重新掃描工作區</button>
+            <label class="chk-inline"><input id="m-chk-force-sync" type="checkbox" /> 強制全部重建 (--force)</label>
+            <button id="btn-m-sync-inbox" type="button" class="btn btn-primary">⚡ 執行 sync-inbox + check</button>
+          </div>
+        </div>
+
+        <!-- 建模子分頁 1：場景物件 / 建築 -->
+        <div id="model-pane-object" class="subtab-panel active">
+          <div class="layout-quest">
+            <aside class="card">
+              <strong>現有收件匣資料夾（<code>photos-inbox/models/</code>）</strong>
+              <div id="m-inbox-list" class="list-box"></div>
+              <hr />
+              <strong>或直接建立純手寫佔位模組（<code>new-object</code>）</strong>
+              <div class="mini-form">
+                <input id="scaf-id" placeholder="英文 ID，例：bread-cart" />
+                <input id="scaf-name" placeholder="中文名稱，例：行動麵包車" />
+                <div class="row-2">
+                  <input id="scaf-x" type="number" step="0.1" value="10" placeholder="X" />
+                  <input id="scaf-z" type="number" step="0.1" value="-8" placeholder="Z" />
+                </div>
+                <select id="scaf-cat">
+                  <option value="building">building（建築）</option>
+                  <option value="landmark">landmark（地標）</option>
+                  <option value="prop">prop（道具）</option>
+                </select>
+                <label class="chk-inline"><input id="scaf-inter" type="checkbox" checked /> 可互動 (--interactive)</label>
+                <button id="btn-m-scaf-obj" type="button" class="btn btn-accent">建立手寫骨架</button>
+              </div>
+            </aside>
+
+            <section class="card">
+              <div class="grid-2">
+                <label class="field"><span>收件匣資料夾名稱</span><input id="m-folder" value="demo-bakery" /></label>
+                <label class="field"><span>英文 ID（小寫＋連字號）</span><input id="m-id" value="demo-bakery" /></label>
+                <label class="field"><span>中文顯示名稱</span><input id="m-name" value="街角烘焙坊" /></label>
+                <label class="field"><span>分類</span>
+                  <select id="m-category">
+                    <option value="building">building</option>
+                    <option value="landmark">landmark</option>
+                    <option value="prop">prop</option>
+                  </select>
+                </label>
+                <label class="field"><span>所屬分區</span><input id="m-district" value="daan" /></label>
+                <label class="field"><span>面向 (e/w/s/n)</span>
+                  <select id="m-facing">
+                    <option value="s">s（南）</option>
+                    <option value="e">e（東）</option>
+                    <option value="w">w（西）</option>
+                    <option value="n">n（北）</option>
+                  </select>
+                </label>
+                <label class="field"><span>世界座標 X, Z</span><input id="m-coords" value="18, -12" /></label>
+                <label class="field"><span>OSM 建物編號（選填）</span><input id="m-osmid" placeholder="例如：364546008" /></label>
+                <label class="field"><span>尺寸 W, D, H (m，選填)</span><input id="m-size" value="" placeholder="留空依 OSM 與樓層自動計算" /></label>
+                <label class="field"><span>建築主色 (#hex)</span><input id="m-color" value="#f4ead5" /></label>
+                <label class="field"><span>互動按鈕文字</span><input id="m-inter-label" value="查看街角烘焙坊" /></label>
+                <label class="field"><span>互動介紹文字</span><input id="m-inter-text" value="每天早上現烤出爐的菠蘿與歐式麵包！" /></label>
+              </div>
+              <div class="row-actions">
+                <label class="chk-inline"><input id="m-inter-on" type="checkbox" checked /> 啟用互動</label>
+                <label class="chk-inline"><input id="m-enterable" type="checkbox" checked /> 可進入室內</label>
+                <label class="chk-inline">樓層數 <input id="m-floors" type="number" min="1" max="30" value="2" style="width:64px" /></label>
+                <label class="chk-inline"><input id="m-stairs" type="checkbox" /> 含樓梯</label>
+                <label class="chk-inline"><input id="m-rooftop" type="checkbox" checked /> 可上頂樓 (RF)</label>
+              </div>
+              <label class="field"><span>外觀設計描述</span><textarea id="m-desc" rows="2">暖米白磚牆搭配深綠木框櫥窗與條紋遮雨棚。</textarea></label>
+              <label class="field"><span>上傳參考照片（存於收件匣，不進遊戲貼圖）</span><input id="m-photos" type="file" accept="image/*" multiple /></label>
+              <div class="actions-bar">
+                <button id="btn-m-save-model" type="button" class="btn btn-accent">儲存 info.json 至收件匣</button>
+                <button id="btn-m-save-sync-model" type="button" class="btn btn-primary">💾 儲存並立即 sync-inbox + check</button>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <!-- 建模子分頁 2：分區 NPC (info.json) -->
+        <div id="model-pane-npc" class="subtab-panel">
+          <div class="layout-quest">
+            <aside class="card">
+              <strong>現有 NPC 收件匣（<code>photos-inbox/npcs/</code>）</strong>
+              <div id="mn-inbox-list" class="list-box"></div>
+            </aside>
+            <section class="card">
+              <div class="grid-2">
+                <label class="field"><span>收件匣資料夾名稱</span><input id="mn-folder" value="麵包師傅阿麥" /></label>
+                <label class="field"><span>NPC ID（小寫＋連字號）</span><input id="mn-id" value="npc-baker-mai" /></label>
+                <label class="field"><span>顯示名稱</span><input id="mn-name" value="麵包師傅阿麥" /></label>
+                <label class="field"><span>所屬分區 (district)</span>
+                  <select id="mn-district">
+                    <option value="daan">daan（大安區）</option>
+                    <option value="ntut">ntut（北科大）</option>
+                    <option value="taipei-station">taipei-station（台北車站）</option>
+                    <option value="wenshan">wenshan（文山區）</option>
+                    <option value="taichung">taichung（台中區）</option>
+                  </select>
+                </label>
+                <label class="field"><span>座標 X, Z</span><input id="mn-coords" value="16, -8" /></label>
+                <label class="field"><span>面向 (e/w/s/n)</span>
+                  <select id="mn-facing">
+                    <option value="s">s（南）</option>
+                    <option value="e">e（東）</option>
+                    <option value="w">w（西）</option>
+                    <option value="n">n（北）</option>
+                  </select>
+                </label>
+                <label class="field"><span>種類 (archetype)</span>
+                  <select id="mn-archetype">
+                    <option value="human">human（人形）</option>
+                    <option value="cat">cat（貓）</option>
+                    <option value="dog">dog（狗）</option>
+                    <option value="cow">cow（乳牛）</option>
+                    <option value="horse">horse（馬）</option>
+                    <option value="pig">pig（小豬）</option>
+                    <option value="robot">robot（機器人）</option>
+                    <option value="plush">plush（布偶）</option>
+                  </select>
+                </label>
+                <label class="field"><span>性別 (gender)</span>
+                  <select id="mn-gender">
+                    <option value="male">male（男）</option>
+                    <option value="female">female（女）</option>
+                    <option value="neutral">neutral（中性）</option>
+                  </select>
+                </label>
+                <label class="field"><span>待機動作（animation）</span>
+                  <select id="mn-anim">
+                    <option value="none">none（無動作 / 靜止）</option>
+                    <option value="idle">idle（自然呼吸）</option>
+                    <option value="wave">wave（揮手）</option>
+                    <option value="nod">nod（點頭致意）</option>
+                    <option value="bounce">bounce（彈跳）</option>
+                    <option value="cheer">cheer（歡呼）</option>
+                    <option value="look">look（左右張望）</option>
+                  </select>
+                </label>
+              </div>
+              <label class="field"><span>外觀文字描述（髮型／配色／服飾／配件皆由此自動生成）</span><textarea id="mn-desc" rows="2">短髮男子，戴白色廚師帽、穿米白襯衫與橘棕色圍裙的親切麵包師傅。</textarea></label>
+              <label class="field"><span>開場對話問候語 (greeting)</span><textarea id="mn-greeting" rows="2">剛出爐的牛奶吐司香氣最棒了，想先逛逛民輝公園嗎？</textarea></label>
+              <div class="field">
+                <span>出現前置任務（選填・複選，全完成後此 NPC 才出現；留空開局即出現）</span>
+                <div id="mn-appear-quests" class="chip-grid"></div>
+              </div>
+              <label class="field"><span>上傳 NPC 參考照</span><input id="mn-photos" type="file" accept="image/*" multiple /></label>
+              <div class="actions-bar">
+                <button id="btn-m-save-npc" type="button" class="btn btn-accent">儲存 info.json 至收件匣</button>
+                <button id="btn-m-save-sync-npc" type="button" class="btn btn-primary">💾 儲存並立即 sync-inbox + check</button>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <!-- 建模子分頁 3：主角模型 -->
+        <div id="model-pane-player" class="subtab-panel">
+          <div class="layout-quest">
+            <aside class="card">
+              <strong>已建置主角模型（<code>src/actors/player-models/</code>）</strong>
+              <div id="mp-built-list" class="list-box"></div>
+            </aside>
+            <section class="card">
+              <div class="grid-2">
+                <label class="field"><span>新主角英文 ID（例：bread-cat）</span><input id="mp-id" placeholder="例：bread-cat" /></label>
+                <label class="field"><span>新主角中文名稱（例：麵包貓探險家）</span><input id="mp-name" placeholder="例：麵包貓探險家" /></label>
+              </div>
+              <label class="field"><span>上傳參考照片至 photos-inbox/player/&lt;id&gt;/（選填）</span><input id="mp-photos" type="file" accept="image/*" multiple /></label>
+              <div class="actions-bar">
+                <button id="btn-m-scaf-player" type="button" class="btn btn-primary">🧸 建立主角模型模板（new-player + check）</button>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <section class="card log-box" style="margin-top: 12px">
+          <strong>3D 建模 CLI 同步與驗證日誌</strong>
+          <pre id="m-cli-log">就緒。</pre>
+        </section>
+      </section>
+    </main>
+
+    <footer id="studio-status" class="status-bar">就緒：整合內容製作工坊已連線。</footer>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

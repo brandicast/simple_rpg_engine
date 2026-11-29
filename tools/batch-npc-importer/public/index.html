@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>麵包探險記 — 獨立批次 NPC 匯入工具</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div>
+        <h1>👥 麵包探險記 — 獨立批次 NPC 匯入工具</h1>
+        <p class="subtitle">
+          全面採用真實世界 GPS 座標（緯度、經度）自動投影至 3D 世界，直接讀寫 <code>photos-inbox/npcs/batch/</code> 並生成 <code>src/world/npcs/</code>（動作欄位留空預設 <code>none</code>）
+        </p>
+      </div>
+      <div class="topbar-actions">
+        <button id="btn-load-template" class="btn">載入最新 CSV 範本</button>
+        <button id="btn-run-existing" class="btn">重跑既有批次檔</button>
+        <button id="btn-save-import" class="btn btn-primary">💾 寫入收件匣並立即匯入生成</button>
+      </div>
+    </header>
+
+    <main class="layout">
+      <section class="card left-col">
+        <div class="row-between">
+          <strong>收件匣既有檔案（<code>photos-inbox/npcs/batch/</code>）</strong>
+          <button id="btn-refresh-files" class="btn">重新整理</button>
+        </div>
+        <div id="file-list" class="file-list"></div>
+
+        <hr />
+        <label class="field">
+          <span>儲存檔名（不可用 <code>_</code> 開頭，支援 <code>.csv/.tsv/.json/.xlsx</code>）</span>
+          <input id="input-filename" type="text" value="daan-residents.csv" />
+        </label>
+
+        <label class="field">
+          <span>從電腦上傳試算表或 JSON（.csv / .tsv / .xlsx / .json）</span>
+          <input id="input-upload" type="file" accept=".csv,.tsv,.xlsx,.json" />
+        </label>
+
+        <div class="checks-row">
+          <label><input id="chk-force" type="checkbox" /> 強制覆寫 (--force)</label>
+          <label><input id="chk-reroll" type="checkbox" /> 重新骰隨機配色 (--reroll)</label>
+        </div>
+
+        <label class="field">
+          <span>CSV / TSV / JSON 內容編輯區</span>
+          <textarea id="input-text" rows="12" spellcheck="false"></textarea>
+        </label>
+        <button id="btn-preview" class="btn btn-accent">🔍 預覽解析外觀與動作</button>
+      </section>
+
+      <section class="card right-col">
+        <div class="row-between">
+          <strong>動態外觀與動作預覽</strong>
+          <span id="preview-count" class="pill">0 位 NPC</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>名稱</th>
+                <th>區 / 真實 GPS ➔ 世界座標 / 面向</th>
+                <th>物種 / 性別</th>
+                <th>動作（預設 none）</th>
+                <th>解析外觀配色與特徵</th>
+              </tr>
+            </thead>
+            <tbody id="preview-body"></tbody>
+          </table>
+        </div>
+
+        <div class="log-box">
+          <strong>執行結果與 check 日誌</strong>
+          <pre id="cli-log">尚未執行。</pre>
+        </div>
+      </section>
+    </main>
+
+    <footer id="status-bar" class="status-bar">就緒。</footer>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
