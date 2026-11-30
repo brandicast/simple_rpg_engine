@@ -1,18 +1,30 @@
-version: "3.9"
-
 services:
   app:
-    build: .
+    build:
+      context: .
+      target: prod
+      args:
+        VITE_BASE: ${VITE_BASE:-/rpg/}
+        GAME_PACK: ${GAME_PACK:-}
     container_name: simple_rpg_engine
-    environment:
-      - RUN_MODE=both   # can be 'engine', 'tools', or 'both'
-    volumes:
-      - ./game-packs:/app/game-packs   # bind mount for local game packs
     ports:
-      - "5173:5173"   # Vite dev server (engine)
+      - "${APP_PORT:-8080}:80"
+    restart: unless-stopped
+
+  dev:
+    build:
+      context: .
+      target: dev
+    container_name: simple_rpg_engine_dev
+    profiles: ["dev"]
+    environment:
+      - RUN_MODE=${RUN_MODE:-both}
+    volumes:
+      - ./game-packs:/app/game-packs
+    ports:
+      - "5173:5173"
       - "5180:5180"
       - "5181:5181"
       - "5182:5182"
       - "5183:5183"
-    # optional: restart on failure
     restart: unless-stopped

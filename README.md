@@ -89,38 +89,22 @@ npm run tools
 
 ## Docker 部署
 
-本專案已提供 Docker 支援，透過 `Dockerfile` 與 `docker-compose.yml` 可快速在容器中執行主程式、工具或兩者同時。
+本專案已提供多階段 `Dockerfile` 與 `docker-compose.yml`：預設建置為正式環境 Nginx 靜態服務（預設 `VITE_BASE=/rpg/`、對應主機埠 `8080:80`），方便外層 Nginx 反向代理至 `https://domain/rpg`。
 
-### 建置映像
-
-```bash
-docker compose build   # 產生 simple_rpg_engine 映像
-```
-
-### 執行
-
-> **RUN_MODE** 控制要啟動的服務，可設定為 `engine`、`tools` 或 `both`（預設）。
-
-#### 同時啟動引擎與工具（預設）
+### 正式環境（Nginx 靜態服務，預設）
 
 ```bash
-docker compose up -d   # 或 docker compose up
+docker compose up -d --build
 ```
 
-#### 只啟動主程式引擎
+- 預設透過 `VITE_BASE=/rpg/` 建置，並由容器內 `docker/nginx.conf` 提供服務（同時相容外層 Nginx 保留或剝除 `/rpg/` 前綴的 `proxy_pass`）。
+- 可於執行前設定環境變數覆寫：`APP_PORT=8080`、`VITE_BASE=/rpg/`、`GAME_PACK=<pack-id>`。
+- 若更新了 `game-packs/` 或程式碼，請重新執行 `docker compose up -d --build` 重新建置正式映像。
+
+### 開發模式（選用 `--profile dev`）
 
 ```bash
-docker compose up -d -e RUN_MODE=engine
+docker compose --profile dev up -d --build
 ```
 
-#### 只啟動內容製作工坊
-
-```bash
-docker compose up -d -e RUN_MODE=tools
-```
-
-### 重要說明
-
-- `./game-packs` 目錄會以 **bind mount** 方式掛載至容器內的 `/app/game-packs`，因此在主機上對資料包的變更會即時反映於容器。
-- 容器會公開 Vite 開發埠 `5173`（引擎）與工具埠 `5180‑5183`，可於瀏覽器分別存取 `http://localhost:5173` 與 `http://localhost:5180`。
-- 如需僅供生產環境的靜態網站，可自行改寫 Dockerfile 使用 `npm run preview` 或其他輕量 HTTP 伺服器。
+- `./game-packs` 目錄會以 **bind mount** 方式掛載至容器內的 `/app/game-packs`，透過 `RUN_MODE`（`engine`、`tools` 或 `both`）啟動 Vite 開發埠 `5173` 與工坊工具埠 `5180‑5183`。

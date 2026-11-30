@@ -11,15 +11,15 @@ case "$MODE" in
     ;;
   tools)
     echo "Starting development tools"
-    npm run dev
+    npm run tools
     ;;
   both)
     echo "Starting both engine and tools"
     # Use `concurrently` if installed, otherwise run in background
     if command -v npx >/dev/null 2>&1; then
-      npx concurrently -k "npm run dev:engine" "npm run dev"
+      npx concurrently -k "npm run dev" "npm run tools"
     else
-      npm run dev:engine &
+      npm run tools &
       npm run dev
     fi
     ;;

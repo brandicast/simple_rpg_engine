@@ -207,25 +207,35 @@ function gamePackPlugin(mode) {
   };
 }
 
+function normalizeBase(raw) {
+  const val = String(raw || '').trim();
+  if (!val || val === '.' || val === './') return './';
+  if (val === '/') return '/';
+  return `/${val.replace(/^\/+|\/+$/g, '')}/`;
+}
+
 /**
- * 讓任何結尾為 `/iamgod` 的路徑（支援任意前綴，如 `/iamgod`、`/simple_rpg_engine/iamgod/`）
+ * 讓任何結尾為 `/iamgod` 的路徑（支援任意前綴，如 `/iamgod`、`/rpg/iamgod/`）
  * 在 dev 與 preview 模式都回傳 SPA index.html，並修正前綴路徑下的相對資源請求
  */
-function godRouteFallbackPlugin() {
+function godRouteFallbackPlugin(base = './') {
+  const basePrefix = base && base !== './' && base !== '/' ? base.replace(/\/+$/, '') : '';
+  const manifestPath = `${basePrefix}/manifest.webmanifest`;
   const rewriteMiddleware = (req, _res, next) => {
     const rawUrl = String(req.url || '');
     const [pathOnly, query] = rawUrl.split('?');
     const cleanPath = pathOnly.replace(/\/+$/, '');
 
     if (cleanPath.endsWith('/iamgod')) {
-      req.url = '/index.html';
+      req.url = `${basePrefix}/index.html`;
     } else if (cleanPath.includes('/assets/')) {
       const idx = cleanPath.indexOf('/assets/');
-      if (idx > 0) {
-        req.url = cleanPath.slice(idx) + (query ? `?${query}` : '');
+      const target = `${basePrefix}${cleanPath.slice(idx)}`;
+      if (cleanPath !== target) {
+        req.url = target + (query ? `?${query}` : '');
       }
-    } else if (cleanPath.endsWith('/manifest.webmanifest') && cleanPath !== '/manifest.webmanifest') {
-      req.url = '/manifest.webmanifest';
+    } else if (cleanPath.endsWith('/manifest.webmanifest') && cleanPath !== manifestPath) {
+      req.url = manifestPath;
     }
     next();
   };
@@ -242,18 +252,19 @@ function godRouteFallbackPlugin() {
 
 export default defineConfig(({ mode }) => {
   const pack = resolveRuntimePack(mode);
+  const base = normalizeBase(process.env.VITE_BASE);
   const allowDirs = [PROJECT_ROOT];
   if (pack.rootDir) allowDirs.push(pack.rootDir);
 
   return {
-    base: './',
+    base,
     resolve: {
       alias: {
         '@engine': path.resolve(__dirname, 'src'),
         ...(pack.rootDir ? { '@game-pack': pack.rootDir } : {}),
       },
     },
-    plugins: [gamePackPlugin(mode), godRouteFallbackPlugin()],
+    plugins: [gamePackPlugin(mode), godRouteFallbackPlugin(base)],
     server: {
       host: '0.0.0.0',
       port: 5173,

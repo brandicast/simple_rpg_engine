@@ -4,13 +4,20 @@
  * 每次修改可執行 `npm run bump-version -- <tag> "<摘要>"` 自動依當日日期遞增修訂次數
  */
 export const APP_VERSION = {
-  "version": "v2026.11.29-r18+rename-simple-rpg-engine-gh-pages",
-  "shortVersion": "v2026.11.29-r18",
-  "date": "2026-11-29",
-  "revision": 18,
-  "tag": "rename-simple-rpg-engine-gh-pages",
-  "summary": "將專案更名為 simple_rpg_engine 並新增 docs/index.html 供 GitHub Pages 展示預設參考模型",
+  "version": "v2026.11.30-r01+subpath-docker",
+  "shortVersion": "v2026.11.30-r01",
+  "date": "2026-11-30",
+  "revision": 1,
+  "tag": "subpath-docker",
+  "summary": "支援 VITE_BASE 子路徑建置（/rpg/）與正式版 Nginx Docker 多階段部署",
   "history": [
+    {
+      "version": "v2026.11.30-r01+subpath-docker",
+      "date": "2026-11-30",
+      "revision": 1,
+      "tag": "subpath-docker",
+      "summary": "支援 VITE_BASE 子路徑建置（/rpg/）與正式版 Nginx Docker 多階段部署"
+    },
     {
       "version": "v2026.11.29-r18+rename-simple-rpg-engine-gh-pages",
       "date": "2026-11-29",
@@ -213,13 +220,6 @@ export const APP_VERSION = {
       "revision": 4,
       "tag": "ghibli-storybook",
       "summary": "新增吉卜力手繪水彩主題切換、EffectComposer 柔光後處理與方案 A 繪本圓潤 NPC"
-    },
-    {
-      "version": "v2026.11.27-r03+iamgod-mobile-fs",
-      "date": "2026-11-27",
-      "revision": 3,
-      "tag": "iamgod-mobile-fs",
-      "summary": "任務編輯器限 /iamgod、任意前綴 /iamgod 判斷、版號制度與行動裝置全螢幕模式"
     }
   ]
 };
