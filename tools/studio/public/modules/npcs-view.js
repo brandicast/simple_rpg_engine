@@ -19,6 +19,9 @@ function renderPreviewRows(tbodyEl, items, { onEdit, onDelete } = {}) {
       ...(Array.isArray(row.appearAfterQuests) && row.appearAfterQuests.length > 0
         ? [`🔒 前置: ${row.appearAfterQuests.join(', ')}`]
         : []),
+      ...(Array.isArray(row.appearOnQuestActive) && row.appearOnQuestActive.length > 0
+        ? [`🔓 接取現身: ${row.appearOnQuestActive.join(', ')}`]
+        : []),
       ...(row.look?.summaryTags || []),
     ]
       .map((t) => `<span class="chip">${esc(t)}</span>`)
@@ -67,6 +70,9 @@ function renderBatchTableRows(tbodyEl, items) {
       ...(Array.isArray(row.appearAfterQuests) && row.appearAfterQuests.length > 0
         ? [`🔒 前置: ${row.appearAfterQuests.join(', ')}`]
         : []),
+      ...(Array.isArray(row.appearOnQuestActive) && row.appearOnQuestActive.length > 0
+        ? [`🔓 接取現身: ${row.appearOnQuestActive.join(', ')}`]
+        : []),
       ...(row.look?.summaryTags || []),
     ]
       .map((t) => `<span class="chip">${esc(t)}</span>`)
@@ -91,18 +97,22 @@ export function initNpcsView({ apiJson, setStatus }) {
 
   // 子分頁切換
   const subBtns = [...document.querySelectorAll('[data-npc-tab]')];
-  const singlePane = document.getElementById('npc-pane-single');
-  const batchPane = document.getElementById('npc-pane-batch');
+  const npcPanes = {
+    single: document.getElementById('npc-pane-single'),
+    batch: document.getElementById('npc-pane-batch'),
+    story: document.getElementById('npc-pane-story'),
+  };
   subBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
       const target = btn.dataset.npcTab;
       subBtns.forEach((b) => b.classList.toggle('active', b === btn));
-      singlePane.classList.toggle('active', target === 'single');
-      batchPane.classList.toggle('active', target === 'batch');
+      Object.entries(npcPanes).forEach(([k, pane]) => {
+        if (pane) pane.classList.toggle('active', k === target);
+      });
     });
   });
 
-  // ===== 單一新增 NPC（tools/data/*.csv）=====
+  // ===== 單一新增 NPC（資料包 data/*.csv）=====
   const sCsvSelect = document.getElementById('s-csv-select');
   const sCsvName = document.getElementById('s-csv-name');
   const sName = document.getElementById('s-name');
@@ -117,6 +127,7 @@ export function initNpcsView({ apiJson, setStatus }) {
   const sGreeting = document.getElementById('s-greeting');
   const sAppearance = document.getElementById('s-appearance');
   const sAppearQuests = document.getElementById('s-appear-quests');
+  const sAppearActiveQuests = document.getElementById('s-appear-active-quests');
   const sTableTitle = document.getElementById('s-table-title');
   const sRowCount = document.getElementById('s-row-count');
   const sTableBody = document.getElementById('s-table-body');
@@ -130,12 +141,12 @@ export function initNpcsView({ apiJson, setStatus }) {
   let availableQuests = [];
   let editingRowIndex = -1;
 
-  function renderAppearQuestChecks(selectedIds = []) {
-    if (!sAppearQuests) return;
-    sAppearQuests.innerHTML = '';
+  function renderQuestCheckBoxGroup(box, selectedIds = []) {
+    if (!box) return;
+    box.innerHTML = '';
     const selected = new Set(Array.isArray(selectedIds) ? selectedIds : []);
     if (availableQuests.length === 0) {
-      sAppearQuests.textContent = '目前專案尚無任務可綁定。';
+      box.textContent = '目前專案尚無任務可綁定。';
       return;
     }
     for (const q of availableQuests) {
@@ -146,19 +157,36 @@ export function initNpcsView({ apiJson, setStatus }) {
       chk.value = q.id;
       chk.checked = selected.has(q.id);
       lbl.append(chk, document.createTextNode(`${q.title} (${q.id})`));
-      sAppearQuests.appendChild(lbl);
+      box.appendChild(lbl);
     }
   }
 
+  function renderAppearQuestChecks(selectedIds = []) {
+    renderQuestCheckBoxGroup(sAppearQuests, selectedIds);
+  }
+
+  function renderAppearActiveQuestChecks(selectedIds = []) {
+    renderQuestCheckBoxGroup(sAppearActiveQuests, selectedIds);
+  }
+
+  function getSelectedBoxQuests(box) {
+    if (!box) return [];
+    return [...box.querySelectorAll('input[type="checkbox"]:checked')].map((el) => el.value).filter(Boolean);
+  }
+
   function getSelectedAppearQuests() {
-    if (!sAppearQuests) return [];
-    return [...sAppearQuests.querySelectorAll('input[type="checkbox"]:checked')].map((el) => el.value).filter(Boolean);
+    return getSelectedBoxQuests(sAppearQuests);
+  }
+
+  function getSelectedAppearActiveQuests() {
+    return getSelectedBoxQuests(sAppearActiveQuests);
   }
 
   async function refreshQuests() {
     const res = await apiJson('/api/npcs/quests');
     availableQuests = Array.isArray(res.quests) ? res.quests : [];
     renderAppearQuestChecks(getSelectedAppearQuests());
+    renderAppearActiveQuestChecks(getSelectedAppearActiveQuests());
   }
 
   function setEditingRow(idx) {
@@ -167,7 +195,7 @@ export function initNpcsView({ apiJson, setStatus }) {
     editBadge.style.display = isEdit ? 'inline-block' : 'none';
     editBadge.textContent = isEdit ? `編輯第 ${idx + 1} 列` : '';
     btnCancelEdit.style.display = isEdit ? 'inline-block' : 'none';
-    btnSave.textContent = isEdit ? '✅ 更新此列並寫回 CSV' : '➕ 寫回 tools/data CSV';
+    btnSave.textContent = isEdit ? '✅ 更新此列並寫回 CSV' : '➕ 寫回 data/*.csv';
     btnSaveSync.textContent = isEdit ? '💾 更新 CSV 並匯入遊戲' : '💾 寫回 CSV 並匯入遊戲';
   }
 
@@ -183,6 +211,7 @@ export function initNpcsView({ apiJson, setStatus }) {
     sGreeting.value = '';
     sAppearance.value = '';
     renderAppearQuestChecks([]);
+    renderAppearActiveQuestChecks([]);
     setEditingRow(-1);
   }
 
@@ -211,6 +240,7 @@ export function initNpcsView({ apiJson, setStatus }) {
       animation: sAnim.value,
       district: sDistrict.value || 'daan',
       appearAfterQuests: getSelectedAppearQuests(),
+      appearOnQuestActive: getSelectedAppearActiveQuests(),
     };
   }
 
@@ -254,21 +284,52 @@ export function initNpcsView({ apiJson, setStatus }) {
           sDistrict.value = r.district;
         }
         renderAppearQuestChecks(Array.isArray(r.appearAfterQuests) ? r.appearAfterQuests : []);
+        renderAppearActiveQuestChecks(Array.isArray(r.appearOnQuestActive) ? r.appearOnQuestActive : []);
         setEditingRow(idx);
         setStatus(`正在編輯 ${dataDir}/${res.fileName} 第 ${idx + 1} 列：${r.name}`);
       },
       onDelete: async (idx) => {
         const targetRow = currentRows[idx];
-        if (!window.confirm(`確定從 ${dataDir}/${res.fileName} 刪除第 ${idx + 1} 列「${targetRow?.name || ''}」嗎？`)) {
+        if (
+          !window.confirm(
+            `確定從 ${dataDir}/${res.fileName} 刪除第 ${idx + 1} 列「${targetRow?.name || ''}」並同步更新遊戲資料包嗎？`
+          )
+        ) {
           return;
         }
         try {
-          await apiJson(`/api/npcs/data-files/${encodeURIComponent(res.fileName)}/rows/${idx}`, {
-            method: 'DELETE',
-          });
-          setEditingRow(-1);
-          await refreshDataFiles(res.fileName);
-          setStatus(`已刪除第 ${idx + 1} 列並更新 ${dataDir}/${res.fileName}`, 'ok');
+          setStatus(`正在刪除「${targetRow?.name || ''}」並同步更新遊戲資料包（batch-npcs + check）...`);
+          const delRes = await apiJson(
+            `/api/npcs/data-files/${encodeURIComponent(res.fileName)}/rows/${idx}`,
+            {
+              method: 'DELETE',
+              body: JSON.stringify({
+                syncToGame: true,
+                force: chkForce.checked,
+                reroll: chkReroll.checked,
+              }),
+            }
+          );
+          if (delRes.importResult || delRes.checkResult) {
+            npcCliLog.textContent = [
+              delRes.importResult?.stdout,
+              delRes.importResult?.stderr,
+              delRes.checkResult?.stdout,
+              delRes.checkResult?.stderr,
+            ]
+              .filter(Boolean)
+              .join('\n');
+          }
+          if (editingRowIndex === idx) {
+            clearSingleForm();
+          } else {
+            setEditingRow(-1);
+          }
+          await Promise.all([refreshDataFiles(res.fileName), refreshBatchFiles()]);
+          setStatus(
+            `已刪除第 ${idx + 1} 列「${targetRow?.name || ''}」，並同步更新 ${dataDir}/${res.fileName} 與遊戲資料包！`,
+            'ok'
+          );
         } catch (err) {
           setStatus(err.message, 'error');
         }
@@ -349,7 +410,11 @@ export function initNpcsView({ apiJson, setStatus }) {
     }
 
     clearSingleForm();
-    await refreshDataFiles(res.fileName);
+    if (syncToGame) {
+      await Promise.all([refreshDataFiles(res.fileName), refreshBatchFiles()]);
+    } else {
+      await refreshDataFiles(res.fileName);
+    }
     setStatus(
       `已${isEdit ? '更新' : '新增'}「${npc.name}」至 ${dataDir}/${res.fileName}${syncToGame ? ' 並完成匯入！' : ''}`,
       'ok'
@@ -375,7 +440,7 @@ export function initNpcsView({ apiJson, setStatus }) {
       ]
         .filter(Boolean)
         .join('\n');
-      await refreshBatchFiles();
+      await Promise.all([refreshDataFiles(res.fileName), refreshBatchFiles()]);
       setStatus(`已完成 ${res.dataDir || 'data'}/${res.fileName} 匯入與 check 檢查！`, 'ok');
     } catch (err) {
       setStatus(err.message, 'error');
@@ -504,7 +569,7 @@ export function initNpcsView({ apiJson, setStatus }) {
       ]
         .filter(Boolean)
         .join('\n');
-      await refreshBatchFiles();
+      await Promise.all([refreshDataFiles(), refreshBatchFiles()]);
       setStatus(`已寫入 ${res.batchDir || 'photos-inbox/npcs/batch'}/${res.fileName} 並完成匯入！`, 'ok');
     } catch (err) {
       setStatus(err.message, 'error');

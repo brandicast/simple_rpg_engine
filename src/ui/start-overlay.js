@@ -3,11 +3,14 @@
  * 1. 依終端使用裝置（手機 / 平板 / 電腦）提供對應的操作說明
  * 2. 區分「首次進入（開始遊戲）」與「已有存檔（繼續上次位置 / 重新開始）」
  */
+import { state } from '../core/state.js';
 import { GAME_CONFIG, getStartPosition } from '../core/game-config.js';
 import { blurActiveElement, getDeviceProfile } from '../core/input.js';
 import { requestAppFullscreen } from '../core/fullscreen.js';
 import { formatSaveSummary } from '../core/save-store.js';
 import { APP_VERSION } from '../core/version.js';
+import { playerModels } from '../actors/player-models/index.js';
+import { WORLD_THEMES, getActiveThemeId, setActiveTheme } from '../render/themes/index.js';
 
 const DEVICE_GUIDES = {
   phone: {
@@ -59,9 +62,36 @@ function renderTipsHtml(guide, compact = false) {
   return `<div class="start-tips-grid${compact ? ' compact' : ''}">${items}</div>`;
 }
 
+function renderCustomizeBoxHtml(activeThemeId, activePlayerId) {
+  const themeOpts = WORLD_THEMES.map(
+    (t) => `<option value="${t.id}"${t.id === activeThemeId ? ' selected' : ''}>${t.name}</option>`
+  ).join('');
+  const playerOpts = playerModels
+    .map(
+      (m) => `<option value="${m.id}"${m.id === activePlayerId ? ' selected' : ''}>${m.name}</option>`
+    )
+    .join('');
+
+  return `
+    <div class="start-customize-box">
+      <div class="start-customize-title">自由搭配：世界風格 × 主角模型（主角外觀獨立於主題）</div>
+      <div class="start-customize-grid">
+        <label class="start-customize-field">
+          <span>世界視覺風格</span>
+          <select class="hud-select" id="start-select-theme">${themeOpts}</select>
+        </label>
+        <label class="start-customize-field">
+          <span>主角模型</span>
+          <select class="hud-select" id="start-select-player">${playerOpts}</select>
+        </label>
+      </div>
+    </div>
+  `;
+}
+
 export function createStartOverlay(
   parentEl,
-  { existingSave = null, onStartNew, onContinue, onRestart } = {}
+  { existingSave = null, onStartNew, onContinue, onRestart, onSelectPlayerModel, onSelectTheme } = {}
 ) {
   const overlay = document.createElement('div');
   overlay.className = 'start-overlay';
@@ -91,6 +121,7 @@ export function createStartOverlay(
     const welcomeDesc =
       GAME_CONFIG.description ||
       `你將從 ${startLabel} 出發，拜訪街坊 NPC、搭大眾運輸跨生活圈探索！`;
+    const customizeHtml = renderCustomizeBoxHtml(getActiveThemeId(), state.playerModelId);
 
     overlay.innerHTML = isReturning
       ? `
@@ -109,6 +140,7 @@ export function createStartOverlay(
             ${summary?.timeText ? `<div class="start-save-row"><strong>紀錄時間：</strong><span>${summary.timeText}</span></div>` : ''}
           </div>
           ${renderTipsHtml(guide, true)}
+          ${customizeHtml}
           <div class="start-actions">
             <button type="button" class="start-btn start-btn-primary" id="btn-continue-game">
               繼續遊戲（從上次位置開始）
@@ -132,6 +164,7 @@ export function createStartOverlay(
             ${welcomeDesc}${isTouch ? ' 已自動為你切換橫向全螢幕觸控配置（點擊開始後自動隱藏工具列）：' : ' 可使用以下鍵盤與滑鼠操作：'}
           </p>
           ${renderTipsHtml(guide, false)}
+          ${customizeHtml}
           <div class="start-actions">
             <button type="button" class="start-btn start-btn-primary" id="btn-start-game">
               開始遊戲
@@ -140,6 +173,19 @@ export function createStartOverlay(
           <div class="start-version-bar">版本 ${APP_VERSION.version}</div>
         </div>
       `;
+
+    const themeSel = overlay.querySelector('#start-select-theme');
+    const playerSel = overlay.querySelector('#start-select-player');
+    themeSel?.addEventListener('change', (e) => {
+      if (typeof onSelectTheme === 'function') {
+        onSelectTheme(e.target.value);
+      } else {
+        setActiveTheme(e.target.value);
+      }
+    });
+    playerSel?.addEventListener('change', (e) => {
+      onSelectPlayerModel?.(e.target.value);
+    });
 
     const primaryBtn = overlay.querySelector('#btn-start-game, #btn-continue-game');
     const restartBtn = overlay.querySelector('#btn-restart-game');

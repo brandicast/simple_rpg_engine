@@ -31,6 +31,21 @@ function createZhinanSignTex() {
   });
 }
 
+function createApproachSignTex() {
+  return canvasTex(320, 96, (ctx, w, h) => {
+    ctx.fillStyle = '#4e6f56';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#fffaef';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(4, 4, w - 8, h - 8);
+    ctx.fillStyle = '#fffaef';
+    ctx.font = '900 32px "Noto Sans TC", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('指南實驗國小 ➔', w / 2, h / 2 + 1);
+  });
+}
+
 function build() {
   const g = new THREE.Group();
   g.position.set(POS[0], 0, POS[1]);
@@ -38,6 +53,18 @@ function build() {
 
   flat(18, 12, '#d8d0c0', 0, 0.02, 0, g);
   flat(22, 10, '#86c35a', 0, 0.015, 2, g);
+
+  // 由西側指南橋／三玄宮步道 ([4901, 7034]) 直達校門 ([4940, 7034]) 的 4.2m 校前通道
+  flat(39, 4.2, '#dcd4c4', -19.5, 0.021, 0, g);
+  flat(39, 0.22, '#9e978b', -19.5, 0.023, -2.05, g);
+  flat(39, 0.22, '#9e978b', -19.5, 0.023, 2.05, g);
+
+  // 指南橋南側路旁木作方向指示牌（[4904, 7031.4]）
+  block(-36, 1.3, -2.6, 0.16, 2.6, 0.16, '#8a6a42', 0.012, g);
+  const approachMat = basic({ map: createApproachSignTex() });
+  approachMat.side = THREE.DoubleSide;
+  plane(2.4, 0.72, approachMat, -36, 2.28, -2.6, 0, 0, g);
+  boxC(POS[0] - 36.15, POS[0] - 35.85, POS[1] - 2.75, POS[1] - 2.45, { maxY: 2.7 });
 
   // 原木與暖石校門雙柱＋深綠斜屋頂門樓
   for (const px of [-4.2, 4.2]) {

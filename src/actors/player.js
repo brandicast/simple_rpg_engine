@@ -3,22 +3,108 @@
  */
 import * as THREE from 'three';
 import { scene } from '../core/engine.js';
+import { GAME_CONFIG } from '../core/game-config.js';
 import { state } from '../core/state.js';
 import { keys } from '../core/input.js';
 import { resolveCollision } from '../core/collision.js';
 import { getActiveHeightAt, registerPlayerRoot } from '../core/rooms.js';
-import {
-  applyThemeShaderHook,
-  syncMaterialCraftzColors,
-  transformColorForActiveTheme,
-} from '../render/kit.js';
+import { CHAR_OUT, OUT, PLAYER_GRAD, PLAYER_OUT } from '../render/kit.js';
 import { DEFAULT_PLAYER_MODEL_ID, getPlayerModel } from './player-models/index.js';
+
+const PLAYER_MODEL_STORAGE_KEY = 'simple_rpg_engine.player_model.v1';
 
 let root = null;
 let currentDef = null;
 let currentRig = null;
 let walkPhase = 0;
 let playerToonMats = [];
+let lastEnvBrightness = 1;
+let explicitModelPreference = false;
+const modelListeners = new Set();
+
+function safeGetStorage() {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      return window.localStorage;
+    }
+  } catch {
+    // 忽略儲存存取異常
+  }
+  return null;
+}
+
+function readPlayerSearchParam() {
+  if (typeof window === 'undefined') return null;
+  try {
+    const direct = new URLSearchParams(window.location.search).get('player');
+    if (direct !== null) return direct;
+    const hash = String(window.location.hash || '');
+    const qIdx = hash.indexOf('?');
+    if (qIdx >= 0) {
+      return new URLSearchParams(hash.slice(qIdx)).get('player');
+    }
+  } catch {
+    // 忽略查詢參數解析異常
+  }
+  return null;
+}
+
+function notifyPlayerModelListeners(modelId) {
+  for (const fn of modelListeners) {
+    try {
+      fn(modelId);
+    } catch (err) {
+      console.error('[player] 主角模型訂閱回呼錯誤：', err);
+    }
+  }
+}
+
+export function subscribePlayerModel(fn) {
+  if (typeof fn !== 'function') return () => {};
+  modelListeners.add(fn);
+  return () => modelListeners.delete(fn);
+}
+
+export function hasExplicitPlayerModelPreference() {
+  return explicitModelPreference;
+}
+
+export function initPlayerModelPreference() {
+  const urlId = String(readPlayerSearchParam() || '').trim();
+  const savedId = String(safeGetStorage()?.getItem(PLAYER_MODEL_STORAGE_KEY) || '').trim();
+  const fallbackId = GAME_CONFIG.player?.defaultModelId || DEFAULT_PLAYER_MODEL_ID;
+
+  let chosenId = fallbackId;
+  if (urlId && getPlayerModel(urlId)) {
+    chosenId = urlId;
+    explicitModelPreference = true;
+  } else if (savedId && getPlayerModel(savedId)) {
+    chosenId = savedId;
+    explicitModelPreference = true;
+  } else {
+    explicitModelPreference = false;
+  }
+
+  const def = getPlayerModel(chosenId) || getPlayerModel(DEFAULT_PLAYER_MODEL_ID);
+  if (def) {
+    state.playerModelId = def.id;
+  }
+  return state.playerModelId;
+}
+
+export function setPlayerModelPreference(modelId, { persist = true } = {}) {
+  const def = swapPlayerModel(modelId);
+  if (!def) return null;
+  explicitModelPreference = true;
+  if (persist) {
+    try {
+      safeGetStorage()?.setItem(PLAYER_MODEL_STORAGE_KEY, def.id);
+    } catch {
+      // 忽略寫入異常
+    }
+  }
+  return def;
+}
 
 const DUST_GEO = new THREE.SphereGeometry(0.18, 8, 6);
 const STREAK_GEO = new THREE.BoxGeometry(0.035, 0.035, 0.9);
@@ -41,6 +127,7 @@ function isolatePlayerMaterials(group) {
   playerToonMats = [];
   if (!group) return;
 
+  const envComp = 0.08 + (1 - lastEnvBrightness) * 0.56;
   const cloneCache = new Map();
   group.traverse((child) => {
     if (!child.isMesh || !child.material) return;
@@ -48,20 +135,31 @@ function isolatePlayerMaterials(group) {
 
     const mats = Array.isArray(child.material) ? child.material : [child.material];
     const nextMats = mats.map((m) => {
+      if (m === OUT || m === CHAR_OUT) return PLAYER_OUT;
       if (!m || !m.isMeshToonMaterial || m.side === THREE.BackSide) return m;
       if (cloneCache.has(m)) return cloneCache.get(m);
+
       const cloned = m.clone();
+      // 清除可能從共用 toon() 繼承的世界主題著色器回呼，確保主角與主題徹底脫鉤
+      cloned.onBeforeCompile = THREE.Material.prototype.onBeforeCompile;
+      cloned.customProgramCacheKey = THREE.Material.prototype.customProgramCacheKey;
+
+      const origColor = m.userData?.baseColor?.isColor ? m.userData.baseColor.clone() : m.color.clone();
       cloned.userData = {
         ...(cloned.userData || {}),
-        baseColor: m.userData?.baseColor?.isColor ? m.userData.baseColor.clone() : m.color.clone(),
+        baseColor: origColor,
         themeHooked: false,
+        playerDecoupled: true,
       };
       delete cloned.userData.craftzColors;
-      transformColorForActiveTheme(cloned.userData.baseColor, cloned.color);
-      cloned.emissive.copy(cloned.color);
+
+      cloned.gradientMap = PLAYER_GRAD;
+      cloned.color.copy(origColor);
+      cloned.emissive.copy(origColor);
       if (cloned.map) cloned.emissiveMap = cloned.map;
-      cloned.emissiveIntensity = 0.08;
-      applyThemeShaderHook(cloned);
+      cloned.emissiveIntensity = envComp;
+      cloned.needsUpdate = true;
+
       cloneCache.set(m, cloned);
       playerToonMats.push(cloned);
       return cloned;
@@ -71,18 +169,18 @@ function isolatePlayerMaterials(group) {
 }
 
 export function refreshPlayerTheme() {
+  // 主角外觀與世界主題完全脫鉤，僅確保材質維持原始顏色設定
   for (const m of playerToonMats) {
     if (m?.userData?.baseColor) {
-      transformColorForActiveTheme(m.userData.baseColor, m.color);
-      m.emissive.copy(m.color);
-      syncMaterialCraftzColors(m);
+      m.color.copy(m.userData.baseColor);
+      m.emissive.copy(m.userData.baseColor);
     }
   }
 }
 
 export function setPlayerEnvCompensation(envBrightness = 1) {
-  const b = Math.max(0.35, Math.min(1, envBrightness));
-  const comp = 0.08 + (1 - b) * 0.56;
+  lastEnvBrightness = Math.max(0.35, Math.min(1, envBrightness));
+  const comp = 0.08 + (1 - lastEnvBrightness) * 0.56;
   for (const m of playerToonMats) {
     m.emissiveIntensity = comp;
   }
@@ -107,6 +205,7 @@ export function swapPlayerModel(modelId = state.playerModelId) {
   if (root && currentRig?.group) {
     root.add(currentRig.group);
   }
+  notifyPlayerModelListeners(def.id);
   return def;
 }
 

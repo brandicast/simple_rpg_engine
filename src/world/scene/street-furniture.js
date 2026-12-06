@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { scene } from '../../core/engine.js';
 import { circC } from '../../core/collision.js';
-import { GRAD, basic, block, canvasTex, flat, mk, toon } from '../../render/kit.js';
+import { GRAD, basic, block, canvasTex, flat, mk, toon, toonMapped } from '../../render/kit.js';
 import { toonTree } from '../building-kit.js';
 
 const POLE_GEO = new THREE.CylinderGeometry(0.08, 0.11, 5.4, 8);
@@ -108,18 +108,62 @@ function drawLaneArrow(g, cx, cy, dir) {
   g.fill();
 }
 
+function paintAsphaltDetail(g, w, h, seedInit, baseHex, patchLightHex, patchDarkHex) {
+  g.fillStyle = baseHex;
+  g.fillRect(0, 0, w, h);
+
+  let seed = seedInit >>> 0;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+
+  // 長方形柏油補丁色塊與接縫邊線（呼應新海誠街景路面質感）
+  for (let i = 0; i < 6; i++) {
+    const pw = 24 + Math.floor(rand() * (w * 0.16));
+    const ph = 32 + Math.floor(rand() * (h * 0.24));
+    const px = 28 + Math.floor(rand() * Math.max(12, w - pw - 56));
+    const py = Math.floor(rand() * Math.max(12, h - ph));
+    g.fillStyle = i % 2 === 0 ? patchLightHex : patchDarkHex;
+    g.fillRect(px, py, pw, ph);
+    g.strokeStyle = 'rgba(24, 30, 44, 0.32)';
+    g.lineWidth = 1.5;
+    g.strokeRect(px, py, pw, ph);
+  }
+
+  // 微細瀝青顆粒與輪胎磨耗淡軌
+  g.fillStyle = 'rgba(220, 232, 248, 0.045)';
+  g.fillRect(Math.round(w * 0.14), 0, Math.round(w * 0.12), h);
+  g.fillRect(Math.round(w * 0.68), 0, Math.round(w * 0.12), h);
+  for (let i = 0; i < 160; i++) {
+    g.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.04)' : 'rgba(18,22,34,0.08)';
+    g.fillRect(Math.floor(rand() * w), Math.floor(rand() * h), 2, 2);
+  }
+
+  // 縱向微裂縫
+  g.strokeStyle = 'rgba(20, 25, 38, 0.42)';
+  g.lineWidth = 1.4;
+  for (let c = 0; c < 3; c++) {
+    let cx = 36 + rand() * (w - 72);
+    let cy = rand() * (h * 0.4);
+    g.beginPath();
+    g.moveTo(cx, cy);
+    for (let s = 0; s < 5; s++) {
+      cx += (rand() - 0.5) * 14;
+      cy += 18 + rand() * 26;
+      g.lineTo(cx, cy);
+    }
+    g.stroke();
+  }
+}
+
 export function createRoadMaterials() {
-  // 1. 主要幹道（四線道級：深柏油＋排水溝格柵＋紅線緣邊＋白邊線＋白虛線分道＋方向箭頭＋中央雙黃線＋人孔蓋）
+  // 1. 主要幹道（四線道級：深柏油補丁裂縫＋排水溝格柵＋紅線緣邊＋白邊線＋白虛線分道＋方向箭頭＋中央雙黃線＋人孔蓋）
   const majorTex = canvasTex(
     512,
     512,
     (g, w, h) => {
-      g.fillStyle = '#3a404d';
-      g.fillRect(0, 0, w, h);
-      g.fillStyle = '#424957';
-      for (let i = 0; i < 10; i++) {
-        g.fillRect((i * 71) % (w - 42), (i * 97) % (h - 32), 36, 22);
-      }
+      paintAsphaltDetail(g, w, h, 3101, '#3a404d', '#444b5a', '#323845');
 
       // 兩側深色路邊排水溝槽與間隔水溝蓋
       g.fillStyle = '#292e3a';
@@ -175,11 +219,7 @@ export function createRoadMaterials() {
     256,
     256,
     (g, w, h) => {
-      g.fillStyle = '#434a58';
-      g.fillRect(0, 0, w, h);
-      g.fillStyle = '#4c5464';
-      g.fillRect(42, 48, 30, 22);
-      g.fillRect(172, 168, 28, 22);
+      paintAsphaltDetail(g, w, h, 4219, '#434a58', '#4d5565', '#39404e');
 
       // 排水溝邊帶
       g.fillStyle = '#2d3340';
@@ -211,11 +251,7 @@ export function createRoadMaterials() {
     256,
     256,
     (g, w, h) => {
-      g.fillStyle = '#4e5665';
-      g.fillRect(0, 0, w, h);
-      g.fillStyle = '#576071';
-      g.fillRect(88, 36, 36, 26);
-      g.fillRect(142, 164, 34, 24);
+      paintAsphaltDetail(g, w, h, 5307, '#4e5665', '#586173', '#444b59');
 
       // 左側綠色標線型人行道（台北／台中巷弄特色）＋ 白色行人標誌
       g.fillStyle = '#3b9a62';
@@ -232,6 +268,15 @@ export function createRoadMaterials() {
       g.fillRect(w - 5, 0, 5, h);
       g.fillStyle = '#de433c';
       g.fillRect(w - 13, 0, 8, h);
+
+      // 巷弄圓形人孔蓋
+      g.fillStyle = '#373e4c';
+      g.beginPath();
+      g.arc(Math.round(w * 0.62), Math.round(h * 0.34), 7, 0, Math.PI * 2);
+      g.fill();
+      g.strokeStyle = '#687182';
+      g.lineWidth = 1.5;
+      g.stroke();
 
       // 中線微弱虛線導引
       g.fillStyle = '#d3d9e3';
@@ -339,14 +384,14 @@ export function createRoadMaterials() {
     [1, 1]
   );
 
-  const sidewalkTopMat = new THREE.MeshToonMaterial({ map: sidewalkTopTex, gradientMap: GRAD });
-  const sidewalkCurbMat = new THREE.MeshToonMaterial({ map: sidewalkCurbTex, gradientMap: GRAD });
+  const sidewalkTopMat = toonMapped(sidewalkTopTex);
+  const sidewalkCurbMat = toonMapped(sidewalkCurbTex);
 
   return {
-    major: new THREE.MeshToonMaterial({ map: majorTex, gradientMap: GRAD }),
-    tertiary: new THREE.MeshToonMaterial({ map: tertiaryTex, gradientMap: GRAD }),
-    alley: new THREE.MeshToonMaterial({ map: alleyTex, gradientMap: GRAD }),
-    sidewalk: new THREE.MeshToonMaterial({ map: sidewalkTex, gradientMap: GRAD }),
+    major: toonMapped(majorTex, { roadSheen: true }),
+    tertiary: toonMapped(tertiaryTex, { roadSheen: true }),
+    alley: toonMapped(alleyTex, { roadSheen: true }),
+    sidewalk: toonMapped(sidewalkTex),
     sidewalkTop: sidewalkTopMat,
     sidewalkCurb: sidewalkCurbMat,
     sidewalkBorder: sidewalkTopMat,
@@ -431,14 +476,14 @@ export function buildRaisedSidewalkMeshes(
     const dx = b[0] - a[0];
     const dz = b[1] - a[1];
     const len = Math.hypot(dx, dz);
-    if (len < 3.5) continue;
+    if (len < 1.8) continue;
 
     const ux = dx / len;
     const uz = dz / len;
-    const trimA = nearIntersectionTrim(a[0], a[1], len > 9 ? 0.6 : 0.1);
-    const trimB = nearIntersectionTrim(b[0], b[1], len > 9 ? 0.6 : 0.1);
+    const trimA = nearIntersectionTrim(a[0], a[1], len > 9 ? 0.45 : 0.05);
+    const trimB = nearIntersectionTrim(b[0], b[1], len > 9 ? 0.45 : 0.05);
     const usable = len - trimA - trimB;
-    if (usable < 2.2) continue;
+    if (usable < 1.2) continue;
 
     const sx = a[0] + ux * trimA;
     const sz = a[1] + uz * trimA;
@@ -795,7 +840,7 @@ export function buildStreetFurniture(targetScene = scene) {
     },
     [12, 1]
   );
-  const curbMat = new THREE.MeshToonMaterial({ map: curbTex, gradientMap: GRAD });
+  const curbMat = toonMapped(curbTex);
   const bulbMat = toon('#fff6dc', { emissive: '#ffe082', emissiveIntensity: 0.4 });
   streetLampBulbMat = bulbMat;
 

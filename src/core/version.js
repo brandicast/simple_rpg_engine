@@ -4,13 +4,125 @@
  * 每次修改可執行 `npm run bump-version -- <tag> "<摘要>"` 自動依當日日期遞增修訂次數
  */
 export const APP_VERSION = {
-  "version": "v2026.11.30-r01+subpath-docker",
-  "shortVersion": "v2026.11.30-r01",
-  "date": "2026-11-30",
-  "revision": 1,
-  "tag": "subpath-docker",
-  "summary": "支援 VITE_BASE 子路徑建置（/rpg/）與正式版 Nginx Docker 多階段部署",
+  "version": "v2026.12.06-r05+add-panda-archetype",
+  "shortVersion": "v2026.12.06-r05",
+  "date": "2026-12-06",
+  "revision": 5,
+  "tag": "add-panda-archetype",
+  "summary": "新增熊貓（panda）動物種類並整合 giant-panda.glb 模型與工坊選項",
   "history": [
+    {
+      "version": "v2026.12.06-r05+add-panda-archetype",
+      "date": "2026-12-06",
+      "revision": 5,
+      "tag": "add-panda-archetype",
+      "summary": "新增熊貓（panda）動物種類並整合 giant-panda.glb 模型與工坊選項"
+    },
+    {
+      "version": "v2026.12.06-r04+vite-watch-filter",
+      "date": "2026-12-06",
+      "revision": 4,
+      "tag": "vite-watch-filter",
+      "summary": "Vite 熱重載排除 data/ 與 photos-inbox/ 草稿並修正工坊 data/ 路徑文案"
+    },
+    {
+      "version": "v2026.12.06-r03+npc-appear-on-active",
+      "date": "2026-12-06",
+      "revision": 3,
+      "tag": "npc-appear-on-active",
+      "summary": "新增 NPC 接取任務即出現條件 appearOnQuestActive（含工坊與批次匯入支援）"
+    },
+    {
+      "version": "v2026.12.06-r02+fix-vrm-skirt-and-hair",
+      "date": "2026-12-06",
+      "revision": 2,
+      "tag": "fix-vrm-skirt-and-hair",
+      "summary": "修復洋裝 VRM 裙襬 SpringBone 反覆掀開震盪，並修正長髮與馬尾解析分派與 3D 流線髮型呈現"
+    },
+    {
+      "version": "v2026.12.06-r01+quest-dialog-node",
+      "date": "2026-12-06",
+      "revision": 1,
+      "tag": "quest-dialog-node",
+      "summary": "任務支援指定 NPC 對話節點作為接取與目標完成條件，並於結束對話時結算"
+    },
+    {
+      "version": "v2026.12.05-r11+studio-story-npc-dialog-editor",
+      "date": "2026-12-05",
+      "revision": 11,
+      "tag": "studio-story-npc-dialog-editor",
+      "summary": "整合工坊 NPC 管理新增劇情／多輪對話 NPC（info.json）與視覺化對話節點編輯器"
+    },
+    {
+      "version": "v2026.12.05-r10+npc-desc-runtime",
+      "date": "2026-12-05",
+      "revision": 10,
+      "tag": "npc-desc-runtime",
+      "summary": "統一 NPC index.js 改為 description 執行期自動生成模型並補強外觀解析器"
+    },
+    {
+      "version": "v2026.12.05-r09+fix-npc-csv-delete-sync",
+      "date": "2026-12-05",
+      "revision": 9,
+      "tag": "fix-npc-csv-delete-sync",
+      "summary": "修正整合工坊刪除 CSV NPC 與重新匯入時未同步清理 game-packs 過時 NPC 目錄的問題"
+    },
+    {
+      "version": "v2026.12.05-r08+fix-main-player-model-ref",
+      "date": "2026-12-05",
+      "revision": 8,
+      "tag": "fix-main-player-model-ref",
+      "summary": "修正 main.js 移除 swapPlayerModel 匯入遺漏更新 window.__world 導致藍屏"
+    },
+    {
+      "version": "v2026.12.05-r07+warm-unified-npcs-decoupled-player",
+      "date": "2026-12-05",
+      "revision": 7,
+      "tag": "warm-unified-npcs-decoupled-player",
+      "summary": "統一全 NPC 溫暖明亮風格並去除深色膚色，主角模型與世界主題完全脫鉤可自由混搭"
+    },
+    {
+      "version": "v2026.12.05-r06+glb-animals-elders-bikes",
+      "date": "2026-12-05",
+      "revision": 6,
+      "tag": "glb-animals-elders-bikes",
+      "summary": "整合貓狗動物、長輩動畫角色與 3D 腳踏車＋VRM 動漫騎士模型"
+    },
+    {
+      "version": "v2026.12.05-r05+fix-vrm-wave-pose",
+      "date": "2026-12-05",
+      "revision": 5,
+      "tag": "fix-vrm-wave-pose",
+      "summary": "修正 VRM 揮手與歡呼手臂方向、掌心朝向、自然手肘擺動與長輩手杖位置"
+    },
+    {
+      "version": "v2026.12.05-r04+vrm-multi-archetype-recolor",
+      "date": "2026-12-05",
+      "revision": 4,
+      "tag": "vrm-multi-archetype-recolor",
+      "summary": "支援 8 款未合併 VRM 原型智慧分派、髮衣褲鞋獨立換色、骨骼配件與長輩體態"
+    },
+    {
+      "version": "v2026.12.05-r03+vrm-anime-npcs",
+      "date": "2026-12-05",
+      "revision": 3,
+      "tag": "vrm-anime-npcs",
+      "summary": "接入 VRM 1.0 動漫人物 NPC 系統（含貼圖去重、85m 懶載入與行動裝置效能最佳化）"
+    },
+    {
+      "version": "v2026.12.05-r02+wenshan-road-streaming-fix",
+      "date": "2026-12-05",
+      "revision": 2,
+      "tag": "wenshan-road-streaming-fix",
+      "summary": "修復文山四區交界串流卸載錯亂、萬壽路北界截斷、主要幹道路口斑馬線與公車站／指南實小道路銜接"
+    },
+    {
+      "version": "v2026.12.05-r01+shinkai-taiwan-street",
+      "date": "2026-12-05",
+      "revision": 1,
+      "tag": "shinkai-taiwan-street",
+      "summary": "新增新海誠晴空動畫主題、濟南路台灣街景細節與行動裝置效能最佳化"
+    },
     {
       "version": "v2026.11.30-r01+subpath-docker",
       "date": "2026-11-30",
@@ -108,118 +220,6 @@ export const APP_VERSION = {
       "revision": 6,
       "tag": "quest-npc-giver-unlock",
       "summary": "非自動接取任務改為與發佈 NPC 說完話後才出現於任務面板，畫面僅顯示可接數量而不直接列出未接任務"
-    },
-    {
-      "version": "v2026.11.29-r05+npc-info-auto-appearance",
-      "date": "2026-11-29",
-      "revision": 5,
-      "tag": "npc-info-auto-appearance",
-      "summary": "取消 NPC info.json 的 hairStyle、colors、accessories 手動欄位，改由 appearance.description 自動解析產生"
-    },
-    {
-      "version": "v2026.11.29-r04+indoor-npc-info-json",
-      "date": "2026-11-29",
-      "revision": 4,
-      "tag": "indoor-npc-info-json",
-      "summary": "支援 NPC info.json 設定初始室內房間與樓層（location.roomId / floor）並更新 _template 範本"
-    },
-    {
-      "version": "v2026.11.29-r03+unified-tools-npc-csv-quest-moves",
-      "date": "2026-11-29",
-      "revision": 3,
-      "tag": "unified-tools-npc-csv-quest-moves",
-      "summary": "合併 tools 單一整合工坊 Web App、新增單一 NPC 表單寫回 tools/data CSV，並支援任務完成後複選 NPC 移動至室內外指定地點與預設對話"
-    },
-    {
-      "version": "v2026.11.29-r02+no-mountains-wenshan-bus-kaohsiung-npust",
-      "date": "2026-11-29",
-      "revision": 2,
-      "tag": "no-mountains-wenshan-bus-kaohsiung-npust",
-      "summary": "移除全圖山峰改綠地並於北科大設噴水池、拓展文山大生活圈與動物園公車路線、新增高鐵左營站與屏東科技大學及計程車接駁"
-    },
-    {
-      "version": "v2026.11.29-r01+ntut-zone-boundary-picker",
-      "date": "2026-11-29",
-      "revision": 1,
-      "tag": "ntut-zone-boundary-picker",
-      "summary": "新增臺北科技大學週邊生活圈與四座精雕地標、升級選取大樓 info.json 複製與亂數 ID、新增未開放區域邊界防護"
-    },
-    {
-      "version": "v2026.11.28-r04+interior-no-stairs-mobile-landscape",
-      "date": "2026-11-28",
-      "revision": 4,
-      "tag": "interior-no-stairs-mobile-landscape",
-      "summary": "移除室內樓梯改由外部選單進出各層且每層可回門口，並新增行動裝置自動轉橫向"
-    },
-    {
-      "version": "v2026.11.28-r03+hud-gps-coords",
-      "date": "2026-11-28",
-      "revision": 3,
-      "tag": "hud-gps-coords",
-      "summary": "左上角座標面板新增真實世界 GPS 經緯度顯示與點擊複製"
-    },
-    {
-      "version": "v2026.11.28-r02+themed-npc-styles",
-      "date": "2026-11-28",
-      "revision": 2,
-      "tag": "themed-npc-styles",
-      "summary": "新增原神、薩爾達與新海誠三套主題化 NPC 造型與專屬名牌（跟隨世界主題自動切換）"
-    },
-    {
-      "version": "v2026.11.28-r01+seven-visual-themes",
-      "date": "2026-11-28",
-      "revision": 1,
-      "tag": "seven-visual-themes",
-      "summary": "新增原神、薩爾達與新海誠三種即時視覺風格（共 7 套主題切換）"
-    },
-    {
-      "version": "v2026.11.27-r10+docs-reorg-handover",
-      "date": "2026-11-27",
-      "revision": 10,
-      "tag": "docs-reorg-handover",
-      "summary": "重整文件目錄至 docs/ 分類結構並補齊主程式與三大獨立工具交接文件"
-    },
-    {
-      "version": "v2026.11.27-r09+quest-editor-rooms",
-      "date": "2026-11-27",
-      "revision": 9,
-      "tag": "quest-editor-rooms",
-      "summary": "修正任務編輯器掃描 interior.js 並補齊 enter_room 室內房間與樓層下拉選單"
-    },
-    {
-      "version": "v2026.11.27-r08+fix-craftz-clone-crash",
-      "date": "2026-11-27",
-      "revision": 8,
-      "tag": "fix-craftz-clone-crash",
-      "summary": "修正主角材質 clone 時 userData.craftzColors 被 JSON 序列化導致開機藍屏崩潰問題"
-    },
-    {
-      "version": "v2026.11.27-r07+craftzdog-4tone-style",
-      "date": "2026-11-27",
-      "revision": 7,
-      "tag": "craftzdog-4tone-style",
-      "summary": "採用craftzdog/ghibli-style-shader四階色相偏移格式新增第四種視覺風格(ghibli-4tone)"
-    },
-    {
-      "version": "v2026.11.27-r06+npc-gps-cyclist-font",
-      "date": "2026-11-27",
-      "revision": 6,
-      "tag": "npc-gps-cyclist-font",
-      "summary": "批次匯入改用真實GPS座標與範本、新增騎腳踏車NPC、調整老鄭/阿煎/阿包/橘貓外觀與名稱、升級NPC高解析清晰名牌字體"
-    },
-    {
-      "version": "v2026.11.27-r05+bread-adventure-tools",
-      "date": "2026-11-27",
-      "revision": 5,
-      "tag": "bread-adventure-tools",
-      "summary": "改名麵包探險記、預設吉卜力風、新增開源油畫厚塗風格、獨立三大編輯建模工具、修正NPC揮手與手機對話框"
-    },
-    {
-      "version": "v2026.11.27-r04+ghibli-storybook",
-      "date": "2026-11-27",
-      "revision": 4,
-      "tag": "ghibli-storybook",
-      "summary": "新增吉卜力手繪水彩主題切換、EffectComposer 柔光後處理與方案 A 繪本圓潤 NPC"
     }
   ]
 };

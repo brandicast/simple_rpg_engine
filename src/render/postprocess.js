@@ -103,18 +103,18 @@ const WatercolorPostShader = {
     }
 
     vec3 computeGodRays(vec2 uv, vec2 sunPos) {
-      vec2 delta = (uv - sunPos) * (0.78 / 14.0);
+      vec2 delta = (uv - sunPos) * (0.78 / 8.0);
       vec2 coord = uv;
       float illuDecay = 1.0;
       float accum = 0.0;
-      for (int i = 0; i < 14; i++) {
+      for (int i = 0; i < 8; i++) {
         coord -= delta;
         vec2 cUv = clamp(coord, vec2(0.001), vec2(0.999));
         vec3 s = texture2D(tDiffuse, cUv).rgb;
         float sLuma = dot(s, vec3(0.299, 0.587, 0.114));
         float bright = smoothstep(0.66, 0.98, sLuma);
-        accum += bright * illuDecay * 0.095;
-        illuDecay *= 0.91;
+        accum += bright * illuDecay * 0.145;
+        illuDecay *= 0.87;
       }
       return uGodRaysColor * accum;
     }
@@ -124,7 +124,10 @@ const WatercolorPostShader = {
       vec2 adiff = vec2(diff.x * aspect, diff.y);
       float dist = length(adiff);
       float coreGlow = exp(-dist * 7.5) * 0.42;
-      float anamorphicStreak = exp(-abs(diff.y) * 34.0) * exp(-abs(diff.x) * 2.2) * 0.48;
+      float anamorphicStreak = exp(-abs(diff.y) * 34.0) * exp(-abs(diff.x) * 2.2) * 0.46;
+      float crossMain = (exp(-abs(adiff.x) * 52.0) * exp(-abs(adiff.y) * 5.2) + exp(-abs(adiff.y) * 52.0) * exp(-abs(adiff.x) * 5.2)) * 0.34;
+      vec2 diag = vec2(adiff.x + adiff.y, adiff.x - adiff.y) * 0.7071;
+      float crossDiag = (exp(-abs(diag.x) * 68.0) * exp(-abs(diag.y) * 7.5) + exp(-abs(diag.y) * 68.0) * exp(-abs(diag.x) * 7.5)) * 0.20;
 
       vec2 axis = vec2(0.5) - sunPos;
       vec2 g1 = sunPos + axis * 0.55;
@@ -138,7 +141,7 @@ const WatercolorPostShader = {
       float disc2 = smoothstep(0.08, 0.0, d2) * 0.14;
       float disc3 = smoothstep(0.045, 0.0, d3) * 0.16;
 
-      vec3 flare = uGodRaysColor * (coreGlow + anamorphicStreak);
+      vec3 flare = uGodRaysColor * (coreGlow + anamorphicStreak + crossMain + crossDiag);
       flare += vec3(0.45, 0.78, 1.0) * ring1;
       flare += vec3(1.0, 0.74, 0.48) * disc2;
       flare += vec3(0.62, 0.88, 1.0) * disc3;
@@ -198,14 +201,15 @@ const WatercolorPostShader = {
   `,
 };
 
-export function createPostProcessor(renderer, camera, initialScene) {
+export function createPostProcessor(renderer, camera, initialScene, { compact = false } = {}) {
   const size = new THREE.Vector2();
   renderer.getSize(size);
   const w = Math.max(1, size.x);
   const h = Math.max(1, size.y);
+  const maxDpr = compact ? 1.2 : 1.5;
 
   const composer = new EffectComposer(renderer);
-  composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+  composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
   composer.setSize(w, h);
 
   const renderPass = new RenderPass(initialScene, camera);
@@ -239,7 +243,7 @@ export function createPostProcessor(renderer, camera, initialScene) {
       u.uContrastMix.value = pp.contrastMix ?? 0.10;
       u.uSaturation.value = pp.saturation ?? 1.0;
       u.uVignetteStrength.value = pp.vignetteStrength ?? 0.12;
-      u.uGodRaysStrength.value = pp.godRaysStrength ?? 0.0;
+      u.uGodRaysStrength.value = (pp.godRaysStrength ?? 0.0) * (compact ? 0.5 : 1.0);
       u.uLensFlareStrength.value = pp.lensFlareStrength ?? 0.0;
       u.uChromaticStrength.value = pp.chromaticStrength ?? 0.0;
     },
@@ -268,7 +272,7 @@ export function createPostProcessor(renderer, camera, initialScene) {
     resize(nextW, nextH) {
       const rw = Math.max(1, nextW);
       const rh = Math.max(1, nextH);
-      composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+      composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
       composer.setSize(rw, rh);
       bloomPass.resolution.set(rw, rh);
       watercolorPass.uniforms.uResolution.value.set(rw, rh);

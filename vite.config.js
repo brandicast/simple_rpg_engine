@@ -190,9 +190,21 @@ function gamePackPlugin(mode) {
       const watchTargets = [ACTIVE_PACK_CONFIG_PATH];
       if (pack.rootDir) watchTargets.push(pack.rootDir);
       server.watcher.add(watchTargets);
+
+      const runtimeDirs = [pack.questsDir, pack.npcsDir, pack.objectsDir, pack.playerModelsDir]
+        .filter(Boolean)
+        .map((d) => path.resolve(d));
+      const gameJsonAbs = pack.gameJsonPath ? path.resolve(pack.gameJsonPath) : null;
+
+      const isRuntimePackPath = (abs) => {
+        if (abs === ACTIVE_PACK_CONFIG_PATH) return true;
+        if (gameJsonAbs && abs === gameJsonAbs) return true;
+        return runtimeDirs.some((dir) => abs === dir || abs.startsWith(`${dir}${path.sep}`));
+      };
+
       const handleFsEvent = (changedPath) => {
         const abs = path.resolve(changedPath);
-        if (abs === ACTIVE_PACK_CONFIG_PATH || (pack.rootDir && abs.startsWith(pack.rootDir))) {
+        if (isRuntimePackPath(abs)) {
           for (const resolvedId of RESOLVED_MAP.keys()) {
             const mod = server.moduleGraph.getModuleById(resolvedId);
             if (mod) server.moduleGraph.invalidateModule(mod);

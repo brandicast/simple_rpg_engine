@@ -22,6 +22,7 @@ import {
 } from '../core/fullscreen.js';
 import { getRoom, getRoomPlacedPropsCount } from '../core/rooms.js';
 import { projectWorldToLatLon } from '../world/scene/data/zones-manifest.js';
+import { subscribePlayerModel } from '../actors/player.js';
 import { playerModels } from '../actors/player-models/index.js';
 import { INTERIOR_PROP_CATALOG } from '../world/interior-props.js';
 import { getMainScene, registeredObjects } from '../world/registry.js';
@@ -256,7 +257,7 @@ export function createHud({
   const themeSection = document.createElement('div');
   themeSection.className = 'hud-section';
   const themeOptionsHtml = WORLD_THEMES.map(
-    (t) => `<option value="${t.id}">${t.name}${t.id === 'ghibli' ? '（預設）' : ''}</option>`
+    (t) => `<option value="${t.id}">${t.name}${t.id === 'shinkai' ? '（預設）' : ''}</option>`
   ).join('');
   themeSection.innerHTML = `
     <div class="section-label">視覺主題與 NPC 造型</div>
@@ -266,6 +267,7 @@ export function createHud({
       </select>
       <select class="hud-select" id="select-npc-style" title="切換 NPC 體型與造型">
         <option value="auto">NPC 跟隨主題</option>
+        <option value="vrm">統一暖亮動漫（VRM＋長輩＋動物）</option>
         <option value="storybook">吉卜力繪本圓潤版</option>
         <option value="blocky">原版方塊積木</option>
       </select>
@@ -365,6 +367,11 @@ export function createHud({
   }
   modelSelect.value = state.playerModelId;
   modelSelect.addEventListener('change', (e) => onSelectPlayerModel(e.target.value));
+  subscribePlayerModel((nextId) => {
+    if (nextId && modelSelect.value !== nextId) {
+      modelSelect.value = nextId;
+    }
+  });
 
   const focusPlayerBtn = document.createElement('button');
   focusPlayerBtn.className = 'hud-btn';
@@ -372,8 +379,12 @@ export function createHud({
   focusPlayerBtn.textContent = '主角特寫';
   focusPlayerBtn.addEventListener('click', () => onFocusPlayer());
 
+  const playerNote = document.createElement('div');
+  playerNote.className = 'atm-status';
+  playerNote.textContent = '主角模型與世界主題完全獨立，可於任一風格自由混搭';
+
   playerRow.append(modelSelect, focusPlayerBtn);
-  playerSection.append(playerTitle, playerRow);
+  playerSection.append(playerTitle, playerRow, playerNote);
   panelCard.appendChild(playerSection);
 
   // 主要場景與台北街道快速傳送
@@ -472,7 +483,8 @@ export function createHud({
         : '';
     const roofBadge = obj.interior?.hasRooftop ? '<span class="mini-badge">含頂樓</span>' : '';
     const questGateBadge =
-      Array.isArray(obj.appearAfterQuests) && obj.appearAfterQuests.length > 0
+      (Array.isArray(obj.appearAfterQuests) && obj.appearAfterQuests.length > 0) ||
+      (Array.isArray(obj.appearOnQuestActive) && obj.appearOnQuestActive.length > 0)
         ? '<span class="mini-badge">任務解鎖</span>'
         : '';
 

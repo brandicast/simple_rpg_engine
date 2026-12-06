@@ -52,8 +52,8 @@ document.querySelectorAll('.tab-btn').forEach((btn) => {
 
 let availableQuests = [];
 
-function renderNpcQuestChecks(selectedIds = []) {
-  const box = document.getElementById('n-appear-quests');
+function renderQuestChecksBox(boxId, selectedIds = []) {
+  const box = document.getElementById(boxId);
   if (!box) return;
   box.innerHTML = '';
   const selected = new Set(Array.isArray(selectedIds) ? selectedIds : []);
@@ -77,16 +77,33 @@ function renderNpcQuestChecks(selectedIds = []) {
   }
 }
 
-function getSelectedNpcQuests() {
-  const box = document.getElementById('n-appear-quests');
+function renderNpcQuestChecks(selectedIds = []) {
+  renderQuestChecksBox('n-appear-quests', selectedIds);
+}
+
+function renderNpcActiveQuestChecks(selectedIds = []) {
+  renderQuestChecksBox('n-appear-active-quests', selectedIds);
+}
+
+function getSelectedBoxQuests(boxId) {
+  const box = document.getElementById(boxId);
   if (!box) return [];
   return [...box.querySelectorAll('input[type="checkbox"]:checked')].map((el) => el.value).filter(Boolean);
+}
+
+function getSelectedNpcQuests() {
+  return getSelectedBoxQuests('n-appear-quests');
+}
+
+function getSelectedNpcActiveQuests() {
+  return getSelectedBoxQuests('n-appear-active-quests');
 }
 
 async function refreshWorkspace() {
   const ws = await api('/api/workspace');
   availableQuests = Array.isArray(ws.quests) ? ws.quests : [];
   renderNpcQuestChecks(getSelectedNpcQuests());
+  renderNpcActiveQuestChecks(getSelectedNpcActiveQuests());
   const mList = document.getElementById('models-inbox-list');
   mList.innerHTML = '';
   for (const item of ws.modelsInbox || []) {
@@ -145,6 +162,14 @@ async function refreshWorkspace() {
           ? [first.appearAfterQuest]
           : [];
       renderNpcQuestChecks(req);
+      const reqActive = Array.isArray(first.appearOnQuestActive)
+        ? first.appearOnQuestActive
+        : first.appearAfterAcceptQuests
+          ? first.appearAfterAcceptQuests
+          : first.appearAfterAcceptQuest
+            ? [first.appearAfterAcceptQuest]
+            : [];
+      renderNpcActiveQuestChecks(reqActive);
       setStatus(`已載入 NPC 資料夾：${item.folder}`, 'ok');
     });
     nList.appendChild(btn);
@@ -212,12 +237,14 @@ async function saveNpc(runSync) {
   const coords = document.getElementById('n-coords').value.split(',').map((s) => Number(s.trim())).filter(Number.isFinite);
   const name = document.getElementById('n-name').value.trim();
   const appearAfterQuests = getSelectedNpcQuests();
+  const appearOnQuestActive = getSelectedNpcActiveQuests();
   const info = {
     id: document.getElementById('n-id').value.trim(),
     name,
     category: 'npc',
     district: document.getElementById('n-district').value,
     ...(appearAfterQuests.length > 0 ? { appearAfterQuests } : {}),
+    ...(appearOnQuestActive.length > 0 ? { appearOnQuestActive } : {}),
     location: {
       coords: coords.length >= 2 ? [coords[0], coords[1]] : [0, 0],
       facing: document.getElementById('n-facing').value,

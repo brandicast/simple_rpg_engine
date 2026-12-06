@@ -159,6 +159,7 @@ const ANIMAL_DEFAULTS = {
   pig: { tops: ['#f5a9b8', '#f8b9c4', '#f2b199'], accents: ['#e87f95', '#ef939e'], hairs: ['#c97b84'] },
   cat: { tops: ['#e89d54', '#555c6e', '#f2e8d5', '#c8834b'], accents: ['#fff5e1', '#f6e7cb'], hairs: ['#3f3a36'] },
   dog: { tops: ['#c99b6b', '#e6c38d', '#6b4d38', '#f2ebdc'], hairs: ['#4a3425', '#2a2625'], accents: ['#fff5e1', '#f0c94a'] },
+  panda: { tops: ['#f7f5ef', '#fffaf0'], accents: ['#2b2d38', '#333642'], hairs: ['#2b2d38'] },
   robot: { tops: ['#5aa7c8', '#7892a8', '#2fc4ae', '#e07a5f'], accents: ['#ffb627', '#f0c94a', '#7de2d1'], hairs: ['#3f3a36'] },
   plush: { tops: ['#e4c392', '#d2a16d', '#f3d9b1', '#b98960'], accents: ['#fff3dc', '#f49797', '#73a88d'], hairs: ['#3f3a36'] },
 };
@@ -286,6 +287,7 @@ export function normalizeArchetype(val, appearance = '') {
     if (text.includes('cow') || text.includes('dairy') || text.includes('乳牛') || text.includes('奶牛') || /牛(?!仔)/.test(text)) return 'cow';
     if (text.includes('horse') || text.includes('pony') || text.includes('駿馬') || text.includes('小馬') || /馬(?!尾)/.test(text)) return 'horse';
     if (text.includes('pig') || text.includes('piggy') || text.includes('小豬') || text.includes('豬')) return 'pig';
+    if (text.includes('panda') || text.includes('熊貓') || text.includes('貓熊')) return 'panda';
     if (text.includes('cat') || text.includes('貓')) return 'cat';
     if (text.includes('dog') || text.includes('狗') || text.includes('犬')) return 'dog';
     if (text.includes('robot') || text.includes('機器人')) return 'robot';
@@ -367,6 +369,14 @@ const HEADER_ALIASES = {
     '前置任務',
     '出現任務',
     '解鎖任務',
+  ],
+  appearOnQuestActive: [
+    'appearonquestactive',
+    'appearafteracceptquests',
+    'appearafteracceptquest',
+    '接取後出現任務',
+    '接取出現任務',
+    '接取任務後出現',
   ],
 };
 
@@ -465,6 +475,7 @@ export function normalizeNpcRows(rawRows, { defaultDistrict = '' } = {}) {
     const id = String(resolveRowField(row, 'id') || '').trim() || null;
     const animation = normalizeAnimation(resolveRowField(row, 'animation'), 'none');
     const appearAfterQuests = parseQuestIdList(resolveRowField(row, 'appearAfterQuests'));
+    const appearOnQuestActive = parseQuestIdList(resolveRowField(row, 'appearOnQuestActive'));
 
     out.push({
       id,
@@ -479,6 +490,7 @@ export function normalizeNpcRows(rawRows, { defaultDistrict = '' } = {}) {
       appearance,
       animation,
       ...(appearAfterQuests.length > 0 ? { appearAfterQuests } : {}),
+      ...(appearOnQuestActive.length > 0 ? { appearOnQuestActive } : {}),
     });
   });
 
@@ -498,6 +510,18 @@ function findColorInClause(clause) {
   return best ? { kw: best.kw, hex: best.hex } : null;
 }
 
+const NEGATED_ACCESSORY_RE =
+  /(?:不|沒|沒有|無)(?:戴|配戴|佩帶|穿戴|背|揹|拿|留|蓄|抽|有)?(?:著|了)?\s*(?:鴨舌帽|漁夫帽|草帽|毛帽|貝雷帽|畫家帽|運動帽|帽子?|太陽眼鏡|墨鏡|老花鏡|圓框鏡|眼鏡|八字鬍|落腮鬍|鬍子|圍巾|領巾|絲巾|圍裙|後背包|斜背包|側背包|測背包|書包|背包|包包|托特包|公事包|耳機|頭花|領帶|領結|蝴蝶結|香菸|香煙|菸)/gi;
+const HOODIE_COMPOUND_RE = /(?:帽\s*t|連帽(?:外套|上衣|衛衣|衣)?)/gi;
+const NON_BAG_COMPOUND_RE = /(?:水煎包|麵包|小籠包|肉包|湯包|刈包|包子頭?|荷包)/gi;
+
+function stripAccessoryFalsePositives(text) {
+  return String(text || '')
+    .replace(NEGATED_ACCESSORY_RE, ' ')
+    .replace(HOODIE_COMPOUND_RE, ' ')
+    .replace(NON_BAG_COMPOUND_RE, ' ');
+}
+
 /**
  * 依據外表文字描述動態解析出配色、髮型、服裝款式、體型比例、配件與待機動作
  */
@@ -507,9 +531,10 @@ export function parseAppearanceDescription(
 ) {
   const desc = String(description || '').trim();
   const lower = desc.toLowerCase();
+  const accText = stripAccessoryFalsePositives(lower);
   const rng = createRng(`${name}|${desc}|${archetype}|${gender}|${seedOffset}`);
 
-  // 先判定動物毛色預設組合
+  // 先判定動物毛色預設組合（獨立保存，避免蓋過後續句中的配件點綴色）
   const animalColors = {};
   if (archetype === 'cat') {
     if (/橘貓|虎斑|橘色|橘子/.test(desc)) {
@@ -567,7 +592,10 @@ export function parseAppearanceDescription(
     .map((s) => s.trim())
     .filter(Boolean);
 
-  const parsedColors = { ...animalColors };
+  const parsedColors = {
+    ...(animalColors.top ? { top: animalColors.top } : {}),
+    ...(animalColors.hair ? { hair: animalColors.hair } : {}),
+  };
 
   for (const clause of clauses) {
     const colorHit = findColorInClause(clause);
@@ -582,19 +610,35 @@ export function parseAppearanceDescription(
       continue;
     }
 
-    if (/髮|馬尾|瀏海|丸子頭|鮑伯|刺蝟頭|鬃毛|hair/.test(clause) && !parsedColors.hair) {
+    if (/頭?髮|馬尾|瀏海|丸子頭|鮑伯|刺蝟頭|鬃毛|hair/i.test(clause) && !parsedColors.hair) {
       parsedColors.hair = colorHit.hex;
       continue;
     }
-    if (/圍裙|圍巾|帽|領結|領帶|包|花|耳機|蝴蝶結|項圈|scarf|hat|apron|bag/.test(clause) && !parsedColors.accent) {
+
+    const sanitizedClause = stripAccessoryFalsePositives(clause);
+    if (
+      /圍裙|圍巾|領巾|絲巾|帽|領結|領帶|(?:後|斜|側|測|肩|手提|托特|公事|書)包|包包|背包|花|耳機|蝴蝶結|項圈|scarf|hat|apron|bag/i.test(
+        sanitizedClause
+      ) &&
+      !parsedColors.accent
+    ) {
       parsedColors.accent = colorHit.hex;
       continue;
     }
-    if (/褲|(?<!圍)裙|jeans|pants|skirt/.test(clause) && !/洋裝|連身裙/.test(clause) && !parsedColors.bottom) {
+    if (/褲|(?<!圍)裙|jeans|pants|skirt/i.test(clause) && !/洋裝|連身裙|連身衣/.test(clause) && !parsedColors.bottom) {
       parsedColors.bottom = colorHit.hex;
       continue;
     }
-    if (/衣|衫|外套|毛衣|洋裝|連身裙|風衣|大衣|衛衣|西裝|背心|毛色|皮毛|毛|coat|jacket|shirt|dress|fur/.test(clause) && !parsedColors.top) {
+    if (/(?:運動鞋|皮鞋|拖鞋|布鞋|球鞋|靴子?|鞋|shoes?)/i.test(clause) && !parsedColors.shoes) {
+      parsedColors.shoes = colorHit.hex;
+      continue;
+    }
+    if (
+      /帽\s*t|連帽|polo衫?|t\s*-?\s*shirt|睡衣|制服|校服|衣|衫|外套|毛衣|洋裝|連身裙|連身衣|風衣|大衣|衛衣|西裝|背心|毛色|皮毛|毛|coat|jacket|shirt|dress|fur/i.test(
+        clause
+      ) &&
+      !parsedColors.top
+    ) {
       parsedColors.top = colorHit.hex;
       continue;
     }
@@ -603,21 +647,27 @@ export function parseAppearanceDescription(
     }
   }
 
-  if (/白皙|膚白/.test(desc) && !parsedColors.skin) parsedColors.skin = '#fde5d2';
-  if (/小麥膚|小麥色|古銅|曬黑/.test(desc) && !parsedColors.skin) parsedColors.skin = '#dfa97d';
+  if (animalColors.accent && !parsedColors.accent) {
+    parsedColors.accent = animalColors.accent;
+  }
+  const mergedColors = parsedColors;
+
+  if (/白皙|膚白/.test(desc) && !mergedColors.skin) mergedColors.skin = '#fde5d2';
+  if (/小麥膚|小麥色|古銅|曬黑/.test(desc) && !mergedColors.skin) mergedColors.skin = '#dfa97d';
 
   // 髮型解析
   let hairStyle = explicit.hairStyle || '';
   if (!hairStyle) {
-    if (/雙馬尾|twintail/.test(lower)) hairStyle = 'twintails';
-    else if (/馬尾|ponytail/.test(lower)) hairStyle = 'ponytail';
-    else if (/丸子頭|包子頭|盤髮|bun/.test(lower)) hairStyle = 'bun';
-    else if (/鮑伯|齊肩|短鮑伯|bob/.test(lower)) hairStyle = 'bob';
-    else if (/捲髮|自然捲|爆炸頭|curly/.test(lower)) hairStyle = 'curly';
+    if (/雙馬尾|双马尾|twintails?/.test(lower)) hairStyle = 'twintails';
+    else if (/馬尾|马尾|ponytail/.test(lower)) hairStyle = 'ponytail';
+    else if (/丸子頭|包子頭|包頭|盤髮|髻|bun/.test(lower)) hairStyle = 'bun';
+    else if (/鮑伯|齊肩|短鮑伯|梨花頭|bob/.test(lower)) hairStyle = 'bob';
+    else if (/光頭|平頭|光亮|禿頭|bald/.test(lower)) hairStyle = 'bald';
     else if (/刺蝟頭|抓髮|spiky/.test(lower)) hairStyle = 'spiky';
-    else if (/光頭|平頭|光亮|bald/.test(lower)) hairStyle = 'bald';
-    else if (/長髮|長直髮|長捲髮|及腰|long hair/.test(lower)) hairStyle = 'long';
-    else if (/短髮|寸頭|short hair/.test(lower)) hairStyle = 'short';
+    else if (/長頭?髮|很長的頭?髮|留長頭?髮|長直髮|長捲髮|長波浪|中長髮|披肩頭?髮|過肩頭?髮|及腰|長辮|long\s*hair/.test(lower)) {
+      hairStyle = 'long';
+    } else if (/捲髮|自然捲|爆炸頭|大波浪|curly/.test(lower)) hairStyle = 'curly';
+    else if (/短頭?髮|剪短髮|寸頭|俐落短髮|short\s*hair/.test(lower)) hairStyle = 'short';
   }
 
   // 服裝輪廓
@@ -625,9 +675,12 @@ export function parseAppearanceDescription(
   if (outfitStyle === 'default') {
     const outfitText = lower.replace(/圍裙/g, '');
     if (/背心|吊嘎|tank|vest/.test(outfitText)) outfitStyle = 'vest';
-    else if (/洋裝|連身裙|禮服|dress/.test(outfitText)) outfitStyle = 'dress';
+    else if (/制服|校服|uniform/.test(outfitText)) outfitStyle = 'uniform';
+    else if (/西裝|suit/.test(outfitText)) outfitStyle = 'suit';
+    else if (/洋裝|連身裙|連身衣|禮服|dress/.test(outfitText)) outfitStyle = 'dress';
     else if (/風衣|大衣|長外套|長袍|coat/.test(outfitText)) outfitStyle = 'coat';
     else if (/短裙|長裙|百褶裙|裙子|裙|skirt/.test(outfitText)) outfitStyle = 'skirt';
+    else if (/運動外套|運動服|運動裝|sport/.test(outfitText)) outfitStyle = 'sport';
     else if (/長褲|短褲|牛仔褲|西裝褲|褲|pants|jeans/.test(outfitText)) outfitStyle = 'pants';
   }
 
@@ -645,28 +698,28 @@ export function parseAppearanceDescription(
     }
   }
 
-  // 配件解析
+  // 配件解析（以去除否定句與「帽T/水煎包」等複合詞後的 accText 判定）
   const accSet = new Set(Array.isArray(explicit.accessories) ? explicit.accessories : []);
   if (!Array.isArray(explicit.accessories)) {
-    if (/墨鏡|太陽眼鏡|sunglass/.test(lower)) accSet.add('sunglasses');
-    else if (/眼鏡|老花鏡|圓框鏡|glass/.test(lower)) accSet.add('glasses');
+    if (/墨鏡|太陽眼鏡|sunglass/.test(accText)) accSet.add('sunglasses');
+    else if (/眼鏡|老花鏡|圓框鏡|glass/.test(accText)) accSet.add('glasses');
 
-    if (/貝雷帽|畫家帽|beret/.test(lower)) accSet.add('beret');
-    else if (/毛帽|針織帽|beanie/.test(lower)) accSet.add('beanie');
-    else if (/帽|鴨舌帽|草帽|漁夫帽|hat|cap/.test(lower)) accSet.add('hat');
+    if (/貝雷帽|畫家帽|beret/.test(accText)) accSet.add('beret');
+    else if (/毛帽|針織帽|beanie/.test(accText)) accSet.add('beanie');
+    else if (/運動帽|鴨舌帽|草帽|漁夫帽|帽子?|hat|cap/.test(accText)) accSet.add('hat');
 
-    if (/圍巾|領巾|絲巾|scarf/.test(lower)) accSet.add('scarf');
-    if (/圍裙|apron/.test(lower)) accSet.add('apron');
-    if (/後背包|書包|雙肩包|backpack/.test(lower)) accSet.add('backpack');
-    else if (/斜背包|側背包|手提包|肩背包|包包|包|bag/.test(lower)) accSet.add('bag');
-    if (/咖啡|手搖杯|奶茶|茶杯|杯子|cup/.test(lower)) accSet.add('cup');
-    if (/領結|蝴蝶結|bowtie/.test(lower)) accSet.add('bowtie');
-    else if (/領帶|tie/.test(lower)) accSet.add('tie');
-    if (/鬍|八字鬍|落腮鬍|mustache|beard/.test(lower)) accSet.add('mustache');
-    if (/耳機|頭戴式耳機|headphone/.test(lower)) accSet.add('headphones');
-    if (/花朵|小花|別花|髮花|flower/.test(lower)) accSet.add('flower');
-    if (/香菸|抽菸|香煙|煙|cigarette/.test(lower)) accSet.add('cigarette');
-    if (/腳踏車|單車|自行車|騎車|bicycle|bike/.test(lower)) accSet.add('bicycle');
+    if (/圍巾|領巾|絲巾|scarf/.test(accText)) accSet.add('scarf');
+    if (/圍裙|apron/.test(accText)) accSet.add('apron');
+    if (/後背包|書包|雙肩包|(?<![斜側測肩])背包|backpack/.test(accText)) accSet.add('backpack');
+    else if (/斜背包|側背包|測背包|肩背包|手提包|托特包|公事包|包包|\bbag\b/.test(accText)) accSet.add('bag');
+    if (/咖啡|手搖杯|奶茶|茶杯|杯子|cup/.test(accText)) accSet.add('cup');
+    if (/領結|蝴蝶結|bowtie/.test(accText)) accSet.add('bowtie');
+    else if (/領帶|tie/.test(accText)) accSet.add('tie');
+    if (/鬍|八字鬍|落腮鬍|mustache|beard/.test(accText)) accSet.add('mustache');
+    if (/耳機|頭戴式耳機|headphone/.test(accText)) accSet.add('headphones');
+    if (/花朵|小花|別花|髮花|flower/.test(accText)) accSet.add('flower');
+    if (/香菸|抽菸|香煙|菸|cigarette/.test(accText)) accSet.add('cigarette');
+    if (/腳踏車|單車|自行車|騎車|bicycle|bike/.test(accText)) accSet.add('bicycle');
   }
 
   // 動作解析（批次匯入未明確指定時預設為沒動作 'none'）
@@ -683,19 +736,21 @@ export function parseAppearanceDescription(
     if (!hairStyle) {
       hairStyle = pickSeeded(pal.hairStyles, rng);
     }
+    const resolvedShoes = explicit.colors?.shoes || mergedColors.shoes;
     colors = {
-      skin: explicit.colors?.skin || parsedColors.skin || pickSeeded(pal.skins, rng),
-      hair: explicit.colors?.hair || parsedColors.hair || pickSeeded(pal.hairs, rng),
-      top: explicit.colors?.top || parsedColors.top || pickSeeded(pal.tops, rng),
-      bottom: explicit.colors?.bottom || parsedColors.bottom || pickSeeded(pal.bottoms, rng),
-      accent: explicit.colors?.accent || parsedColors.accent || pickSeeded(pal.accents, rng),
+      skin: explicit.colors?.skin || mergedColors.skin || pickSeeded(pal.skins, rng),
+      hair: explicit.colors?.hair || mergedColors.hair || pickSeeded(pal.hairs, rng),
+      top: explicit.colors?.top || mergedColors.top || pickSeeded(pal.tops, rng),
+      bottom: explicit.colors?.bottom || mergedColors.bottom || pickSeeded(pal.bottoms, rng),
+      accent: explicit.colors?.accent || mergedColors.accent || pickSeeded(pal.accents, rng),
+      ...(resolvedShoes ? { shoes: resolvedShoes } : {}),
     };
   } else {
     const pal = ANIMAL_DEFAULTS[archetype] || ANIMAL_DEFAULTS.plush;
     colors = {
-      top: explicit.colors?.top || parsedColors.top || pickSeeded(pal.tops, rng),
-      accent: explicit.colors?.accent || parsedColors.accent || pickSeeded(pal.accents, rng),
-      hair: explicit.colors?.hair || parsedColors.hair || pickSeeded(pal.hairs, rng),
+      top: explicit.colors?.top || mergedColors.top || pickSeeded(pal.tops, rng),
+      accent: explicit.colors?.accent || mergedColors.accent || pickSeeded(pal.accents, rng),
+      hair: explicit.colors?.hair || mergedColors.hair || pickSeeded(pal.hairs, rng),
     };
   }
 
@@ -717,7 +772,16 @@ export function parseAppearanceDescription(
     summaryTags.push(hairLabelMap[hairStyle] || hairStyle);
   }
   if (outfitStyle !== 'default') {
-    const outfitMap = { vest: '背心', dress: '洋裝', skirt: '裙裝', coat: '長外套', pants: '褲裝' };
+    const outfitMap = {
+      vest: '背心',
+      uniform: '制服',
+      suit: '西裝',
+      dress: '洋裝',
+      skirt: '裙裝',
+      coat: '長外套',
+      sport: '運動裝',
+      pants: '褲裝',
+    };
     summaryTags.push(outfitMap[outfitStyle] || outfitStyle);
   }
   if (bodyScale.y > 1.05) summaryTags.push('高挑體型');

@@ -30,9 +30,9 @@ import {
 const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 const LEGACY_SAMPLE_CSV = path.join(PROJECT_ROOT, 'tools/batch-npc-importer/data/daan.csv');
 const ALLOWED_EXTS = ['.csv', '.tsv', '.xlsx', '.json'];
-const CSV_HEADERS = ['名字', '性別', '緯度', '經度', '面向', '預設說的話', '種類', '外表描述', '動作', '行政區', '出現前置任務'];
+const CSV_HEADERS = ['名字', '性別', '緯度', '經度', '面向', '預設說的話', '種類', '外表描述', '動作', '行政區', '出現前置任務', '接取後出現任務'];
 const VALID_FACING = new Set(['n', 's', 'e', 'w']);
-const VALID_ARCHETYPES = new Set(['human', 'cyclist', 'cat', 'dog', 'cow', 'horse', 'pig', 'robot', 'plush']);
+const VALID_ARCHETYPES = new Set(['human', 'cyclist', 'cat', 'dog', 'cow', 'horse', 'pig', 'panda', 'robot', 'plush']);
 const VALID_ANIMATIONS = new Set(['none', 'idle', 'wave', 'nod', 'bounce', 'cheer', 'look', 'ride']);
 
 function escapeCsvCell(value) {
@@ -61,6 +61,9 @@ function serializeNpcDataCsv(rows) {
         Array.isArray(r.appearAfterQuests)
           ? r.appearAfterQuests.join(';')
           : String(r.appearAfterQuests ?? ''),
+        Array.isArray(r.appearOnQuestActive)
+          ? r.appearOnQuestActive.join(';')
+          : String(r.appearOnQuestActive ?? ''),
       ]
         .map(escapeCsvCell)
         .join(',')
@@ -120,6 +123,13 @@ function normalizeSingleNpcInput(body) {
   const appearAfterQuests = parseQuestIdList(
     raw.appearAfterQuests ?? raw.appearAfterQuest ?? raw['出現前置任務'] ?? raw['前置任務']
   );
+  const appearOnQuestActive = parseQuestIdList(
+    raw.appearOnQuestActive ??
+      raw.appearAfterAcceptQuests ??
+      raw.appearAfterAcceptQuest ??
+      raw['接取後出現任務'] ??
+      raw['接取出現任務']
+  );
   return {
     name,
     gender: normalizeGenderInput(raw.gender ?? raw['性別']),
@@ -132,6 +142,7 @@ function normalizeSingleNpcInput(body) {
     animation,
     district,
     appearAfterQuests,
+    appearOnQuestActive,
   };
 }
 
@@ -151,6 +162,9 @@ function readDataCsvRows(absPath) {
     animation: pickRowField(r, ['動作', 'animation']) || 'none',
     district: pickRowField(r, ['行政區', 'district', 'zone']) || 'daan',
     appearAfterQuests: parseQuestIdList(pickRowField(r, ['出現前置任務', '前置任務', 'appearAfterQuests', 'appearAfterQuest'])),
+    appearOnQuestActive: parseQuestIdList(
+      pickRowField(r, ['接取後出現任務', '接取出現任務', '接取任務後出現', 'appearOnQuestActive', 'appearAfterAcceptQuests'])
+    ),
   }));
 }
 
@@ -229,6 +243,13 @@ function buildPreviewFromRawItems(items, defaultDistrict = '') {
     const appearAfterQuests = parseQuestIdList(
       raw.appearAfterQuests ?? raw.appearAfterQuest ?? raw['出現前置任務'] ?? raw['前置任務']
     );
+    const appearOnQuestActive = parseQuestIdList(
+      raw.appearOnQuestActive ??
+        raw.appearAfterAcceptQuests ??
+        raw.appearAfterAcceptQuest ??
+        raw['接取後出現任務'] ??
+        raw['接取出現任務']
+    );
     const normalizedList = coords
       ? [
           {
@@ -250,6 +271,7 @@ function buildPreviewFromRawItems(items, defaultDistrict = '') {
                 : raw.description || '',
             animation: raw.animation || 'none',
             ...(appearAfterQuests.length > 0 ? { appearAfterQuests } : {}),
+            ...(appearOnQuestActive.length > 0 ? { appearOnQuestActive } : {}),
           },
         ]
       : normalizeNpcRows([raw], { defaultDistrict });
@@ -296,7 +318,7 @@ function previewTextOrBuffer({ fileName = 'preview.csv', text = '', base64 = '',
 }
 
 export function createBatchNpcApiHandler() {
-  return async ({ req, res, pathname }) => {
+  return async ({ req, res, url, pathname }) => {
     const pack = getActiveGamePack();
     const csvDataDir = pack.csvDataDir;
     const batchDir = pack.batchInboxDir;
@@ -457,16 +479,35 @@ export function createBatchNpcApiHandler() {
       }
 
       if (req.method === 'DELETE') {
+        const body = await readJsonBody(req);
+        const shouldSync =
+          Boolean(body.syncToGame) ||
+          url?.searchParams?.get('syncToGame') === '1' ||
+          url?.searchParams?.get('sync') === '1';
+
         rows.splice(rowIndex, 1);
         const csvText = serializeNpcDataCsv(rows);
         writeFileAtomic(absPath, csvText, 'utf8');
         const preview = previewTextOrBuffer({ fileName, text: csvText });
-        sendJson(res, 200, {
-          ok: true,
+
+        let importResult = null;
+        let checkResult = null;
+        if (shouldSync) {
+          const synced = await syncCsvToBatchAndRun(pack, absPath, fileName, {
+            force: Boolean(body.force),
+            reroll: Boolean(body.reroll),
+          });
+          importResult = synced.importResult;
+          checkResult = synced.checkResult;
+        }
+        sendJson(res, !importResult || importResult.ok ? 200 : 500, {
+          ok: (!importResult || importResult.ok) && (!checkResult || checkResult.ok),
           dataDir: dataDirLabel,
           fileName,
           rows,
           preview,
+          importResult,
+          checkResult,
         });
         return true;
       }
@@ -524,6 +565,12 @@ export function createBatchNpcApiHandler() {
             ? `\uFEFF${text}`
             : text;
         writeFileAtomic(absPath, finalText, 'utf8');
+        if (fileName.toLowerCase().endsWith('.csv') && csvDataDir) {
+          const matchingDataCsv = resolveInside(csvDataDir, fileName);
+          if (fs.existsSync(matchingDataCsv)) {
+            writeFileAtomic(matchingDataCsv, finalText, 'utf8');
+          }
+        }
       }
 
       const cliArgs = [];
@@ -587,7 +634,13 @@ export function createBatchNpcApiHandler() {
       if (req.method === 'DELETE') {
         fs.unlinkSync(absPath);
         const importRes = await runProjectScript('scripts/batch-import-npcs.mjs');
-        sendJson(res, 200, { ok: true, fileName, importResult: importRes });
+        const checkRes = importRes.ok ? await runProjectScript('scripts/check.mjs') : null;
+        sendJson(res, importRes.ok ? 200 : 500, {
+          ok: importRes.ok && (!checkRes || checkRes.ok),
+          fileName,
+          importResult: importRes,
+          checkResult: checkRes,
+        });
         return true;
       }
     }

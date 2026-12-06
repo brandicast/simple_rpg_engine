@@ -43,6 +43,9 @@ function renderPreview(items) {
       ...(Array.isArray(row.appearAfterQuests) && row.appearAfterQuests.length > 0
         ? [`前置任務: ${row.appearAfterQuests.join(', ')}`]
         : []),
+      ...(Array.isArray(row.appearOnQuestActive) && row.appearOnQuestActive.length > 0
+        ? [`接取現身: ${row.appearOnQuestActive.join(', ')}`]
+        : []),
       ...(row.look?.summaryTags || []),
     ]
       .map((t) => `<span class="chip">${t}</span>`)

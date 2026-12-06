@@ -73,7 +73,15 @@ import { buildAllObjects, discoverObjects } from './world/objects/index.js';
 import { discoverNpcs } from './world/npcs/index.js';
 import { discoverQuests } from './world/quests/index.js';
 import { registeredObjects, setMainScene, updateObjects } from './world/registry.js';
-import { createPlayer, refreshPlayerTheme, setPlayerEnvCompensation, swapPlayerModel, updatePlayer } from './actors/player.js';
+import {
+  createPlayer,
+  hasExplicitPlayerModelPreference,
+  initPlayerModelPreference,
+  refreshPlayerTheme,
+  setPlayerEnvCompensation,
+  setPlayerModelPreference,
+  updatePlayer,
+} from './actors/player.js';
 import { refreshAllNpcTheme, setGlobalNpcStyle, updateIndoorNpcRigs } from './world/npc-kit.js';
 import { playerModels } from './actors/player-models/index.js';
 import {
@@ -114,6 +122,7 @@ initAtmosphere();
 refreshLiveWeather();
 buildAllObjects();
 initRooms();
+initPlayerModelPreference();
 createPlayer();
 initQuests();
 initNpcDirector();
@@ -303,10 +312,6 @@ async function startNewGame() {
   const sx = Number(startPos.x) || 0;
   const sz = Number(startPos.z) || 0;
   const syaw = Number.isFinite(Number(startPos.yaw)) ? Number(startPos.yaw) : Math.PI;
-  const defaultModelId = GAME_CONFIG.player?.defaultModelId || 'default-hero';
-  if (state.playerModelId !== defaultModelId) {
-    swapPlayerModel(defaultModelId);
-  }
   if (typeof mainScene.ensureZonesNear === 'function') {
     await mainScene.ensureZonesNear(sx, sz);
   }
@@ -337,8 +342,8 @@ async function restartGame() {
 
 async function continueGame(saved) {
   closeDialog();
-  if (saved?.player?.modelId) {
-    swapPlayerModel(saved.player.modelId);
+  if (!hasExplicitPlayerModelPreference() && saved?.player?.modelId) {
+    setPlayerModelPreference(saved.player.modelId, { persist: false });
   }
   const startPos = getStartPosition();
   const rawTx = Number.isFinite(Number(saved?.player?.x)) ? Number(saved.player.x) : Number(startPos.x) || 0;
@@ -406,7 +411,7 @@ const hud = createHud({
   onToggleGrid: () => toggleGrid(),
   onCapture: capturePng,
   onSelectPlayerModel: (id) => {
-    swapPlayerModel(id);
+    setPlayerModelPreference(id);
     saveNow(true);
   },
   onFocusPlayer: focusPlayer,
@@ -446,6 +451,13 @@ const startOverlay = createStartOverlay(document.getElementById('hud'), {
   onStartNew: startNewGame,
   onContinue: continueGame,
   onRestart: restartGame,
+  onSelectPlayerModel: (id) => {
+    setPlayerModelPreference(id);
+    saveNow(true);
+  },
+  onSelectTheme: (themeId) => {
+    setActiveTheme(themeId);
+  },
 });
 
 registerSystemActions({
@@ -552,7 +564,7 @@ window.__world = {
   setGrid: toggleGrid,
   capturePng,
   triggerInteraction,
-  setPlayerModel: swapPlayerModel,
+  setPlayerModel: setPlayerModelPreference,
   playerModels,
   scene: mainScene,
   objects: registeredObjects,

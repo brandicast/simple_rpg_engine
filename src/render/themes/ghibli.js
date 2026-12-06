@@ -12,7 +12,7 @@ export const ghibliTheme = {
   id: 'ghibli',
   name: '吉卜力手繪水彩',
   outlineColor: '#4a382b',
-  npcStyleDefault: 'storybook',
+  npcStyleDefault: 'vrm',
   postprocessDefault: true,
   rampMode: 'ghibli',
   postprocess: {

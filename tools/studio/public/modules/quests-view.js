@@ -25,6 +25,7 @@ export function initQuestsView({ apiJson, setStatus }) {
   const fTitle = document.getElementById('q-title');
   const fCategory = document.getElementById('q-category');
   const fGiver = document.getElementById('q-giver');
+  const fGiverNode = document.getElementById('q-giver-node');
   const fReward = document.getElementById('q-reward');
   const fAutoAccept = document.getElementById('q-auto-accept');
   const fDesc = document.getElementById('q-desc');
@@ -106,6 +107,35 @@ export function initQuestsView({ apiJson, setStatus }) {
       });
       questList.appendChild(btn);
     });
+  }
+
+  function populateDialogNodeSelect(sel, npcId, selectedNode, emptyLabel) {
+    if (!sel) return;
+    sel.innerHTML = '';
+    const emptyOpt = document.createElement('option');
+    emptyOpt.value = '';
+    emptyOpt.textContent = emptyLabel;
+    sel.appendChild(emptyOpt);
+
+    const npcMeta = meta.npcs.find((n) => n.id === npcId);
+    const nodes = Array.isArray(npcMeta?.dialogNodes) ? npcMeta.dialogNodes : [];
+    for (const n of nodes) {
+      const opt = document.createElement('option');
+      opt.value = n.id;
+      const hint = n.title || n.preview || '';
+      opt.textContent = hint ? `${n.id} — ${hint}` : n.id;
+      sel.appendChild(opt);
+    }
+
+    const cur = String(selectedNode || '').trim();
+    if (cur && !nodes.some((n) => n.id === cur)) {
+      const customOpt = document.createElement('option');
+      customOpt.value = cur;
+      customOpt.textContent = `${cur}（未在 NPC 節點清單找到）`;
+      sel.appendChild(customOpt);
+    }
+    sel.value = cur;
+    sel.disabled = !npcId;
   }
 
   function renderGiverOptions(selected) {
@@ -211,9 +241,24 @@ export function initQuestsView({ apiJson, setStatus }) {
         }
         sel.value = obj.npcId || meta.npcs[0]?.id || '';
         obj.npcId = sel.value;
-        sel.addEventListener('change', () => { obj.npcId = sel.value; });
+        sel.addEventListener('change', () => {
+          obj.npcId = sel.value;
+          obj.dialogNode = '';
+          renderObjectives(quest);
+        });
         lbl.appendChild(sel);
         extra.appendChild(lbl);
+
+        const nodeLbl = document.createElement('label');
+        nodeLbl.className = 'field';
+        nodeLbl.innerHTML = '<span>指定完成對話節點（選填）</span>';
+        const nodeSel = document.createElement('select');
+        populateDialogNodeSelect(nodeSel, obj.npcId, obj.dialogNode, '（不限，開啟對話即完成）');
+        nodeSel.addEventListener('change', () => {
+          obj.dialogNode = nodeSel.value;
+        });
+        nodeLbl.appendChild(nodeSel);
+        extra.appendChild(nodeLbl);
       } else if (obj.type === 'talk_npc_any') {
         extra.appendChild(
           makeTextInput('NPC ID 清單（逗號分隔）', (obj.npcIds || []).join(', '), (v) => {
@@ -611,6 +656,7 @@ export function initQuestsView({ apiJson, setStatus }) {
     fTitle.value = q.title || '';
     fCategory.value = q.category || 'side';
     renderGiverOptions(q.giverNpcId);
+    populateDialogNodeSelect(fGiverNode, q.giverNpcId, q.giverDialogNode, '（不限，結束任意對話即接取）');
     fReward.value = q.rewardLabel || '';
     fAutoAccept.checked = Boolean(q.autoAccept);
     fDesc.value = q.description || '';
@@ -654,7 +700,16 @@ export function initQuestsView({ apiJson, setStatus }) {
   fId.addEventListener('input', () => { const q = getSelectedQuest(); if (q) { q.id = fId.value; renderQuestList(); } });
   fTitle.addEventListener('input', () => { const q = getSelectedQuest(); if (q) { q.title = fTitle.value; renderQuestList(); } });
   fCategory.addEventListener('change', () => { const q = getSelectedQuest(); if (q) { q.category = fCategory.value; renderQuestList(); } });
-  fGiver.addEventListener('change', () => { const q = getSelectedQuest(); if (q) q.giverNpcId = fGiver.value; });
+  fGiver.addEventListener('change', () => {
+    const q = getSelectedQuest();
+    if (!q) return;
+    q.giverNpcId = fGiver.value;
+    const npcMeta = meta.npcs.find((n) => n.id === q.giverNpcId);
+    const hasNode = (npcMeta?.dialogNodes || []).some((n) => n.id === q.giverDialogNode);
+    if (!hasNode) q.giverDialogNode = '';
+    populateDialogNodeSelect(fGiverNode, q.giverNpcId, q.giverDialogNode, '（不限，結束任意對話即接取）');
+  });
+  fGiverNode.addEventListener('change', () => { const q = getSelectedQuest(); if (q) q.giverDialogNode = fGiverNode.value; });
   fReward.addEventListener('input', () => { const q = getSelectedQuest(); if (q) q.rewardLabel = fReward.value; });
   fAutoAccept.addEventListener('change', () => { const q = getSelectedQuest(); if (q) q.autoAccept = fAutoAccept.checked; });
   fDesc.addEventListener('input', () => { const q = getSelectedQuest(); if (q) q.description = fDesc.value; });

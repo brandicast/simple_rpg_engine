@@ -131,6 +131,7 @@ export function parseArchetype(val, appearance = '') {
     if (text.includes('cow') || text.includes('dairy') || text.includes('乳牛') || text.includes('奶牛') || /牛(?!仔)/.test(text)) return 'cow';
     if (text.includes('horse') || text.includes('pony') || text.includes('駿馬') || text.includes('小馬') || /馬(?!尾)/.test(text)) return 'horse';
     if (text.includes('pig') || text.includes('piggy') || text.includes('小豬') || text.includes('豬')) return 'pig';
+    if (text.includes('panda') || text.includes('熊貓') || text.includes('貓熊')) return 'panda';
     if (text.includes('cat') || text.includes('貓')) return 'cat';
     if (text.includes('dog') || text.includes('狗') || text.includes('犬')) return 'dog';
     if (text.includes('robot') || text.includes('機器人')) return 'robot';
@@ -344,6 +345,13 @@ export function parseInfoJson(rawInput, { defaultCategory = 'building' } = {}) {
       npcCfg.appearAfterQuests ??
       npcCfg.appearAfterQuest
   );
+  const appearOnQuestActive = parseQuestIdList(
+    json.appearOnQuestActive ??
+      json.appearAfterAcceptQuests ??
+      json.appearAfterAcceptQuest ??
+      loc.appearOnQuestActive ??
+      npcCfg.appearOnQuestActive
+  );
   const size = parseNumList(app.size ?? loc.appearance?.size ?? json.size);
 
   const enterable = parseBool(intr.enterable ?? json.enterable, false);
@@ -400,6 +408,7 @@ export function parseInfoJson(rawInput, { defaultCategory = 'building' } = {}) {
     floor,
     roomCoords: roomCoords && roomCoords.length >= 2 ? [roomCoords[0], roomCoords[1]] : null,
     appearAfterQuests,
+    appearOnQuestActive,
     facing: parseFacing(app.facing ?? loc.facing ?? json.facing),
     size: size && size.length >= 3 ? [size[0], size[1], size[2]] : null,
     color: category !== 'npc' ? (topColor || null) : null,
@@ -492,6 +501,7 @@ export function parseInfoText(rawText) {
     floor: '1',
     roomCoords: null,
     appearAfterQuests: parseQuestIdList(pick('出現前置任務', '前置任務', 'appear_after_quests', 'appearafterquests')),
+    appearOnQuestActive: parseQuestIdList(pick('接取後出現任務', '接取出現任務', 'appear_on_quest_active', 'appearonquestactive')),
     facing: parseFacing(pick('面向', '朝向', 'facing')),
     size: sizeList && sizeList.length >= 3 ? [sizeList[0], sizeList[1], sizeList[2]] : null,
     color: pick('主色', '顏色', 'color') || null,

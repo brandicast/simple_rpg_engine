@@ -1063,6 +1063,49 @@ body.mobile-mode .choice-sub {
   gap: 10px;
 }
 
+.start-customize-box {
+  background: #f5f9ff;
+  border: 2px solid #2a2c4a;
+  border-radius: 12px;
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.start-customize-title {
+  font-size: 11.5px;
+  font-weight: 900;
+  color: #1f3c8f;
+}
+
+.start-customize-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.start-customize-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #32395c;
+}
+
+.start-customize-field .hud-select {
+  width: 100%;
+  font-size: 12px;
+  padding: 5px 8px;
+}
+
+@media (max-width: 460px) {
+  .start-customize-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .start-actions {
   display: flex;
   flex-direction: column;
@@ -1487,6 +1530,76 @@ body.mobile-mode.god-mode .hud-mobile-fs-btn {
   cursor: pointer;
 }
 
+body.theme-shinkai {
+  background: #bce4ff;
+}
+
+body.theme-shinkai .hud-card,
+body.theme-shinkai .hud-dialog-speech,
+body.theme-shinkai .hud-dialog-choices-card,
+body.theme-shinkai .start-dialog-card {
+  background: rgba(242, 248, 255, 0.92);
+  border-color: #24416b;
+  color: #162742;
+  box-shadow: 0 8px 24px rgba(18, 56, 112, 0.18);
+}
+
+body.theme-shinkai .zone-badge,
+body.theme-shinkai .hud-dialog-speaker,
+body.theme-shinkai .start-badge {
+  background: linear-gradient(135deg, #2d82e6, #1b5ec2);
+  border-color: #162f59;
+  color: #ffffff;
+}
+
+body.theme-shinkai .hud-btn,
+body.theme-shinkai .hud-select,
+body.theme-shinkai .hud-choice-btn,
+body.theme-shinkai .quest-card,
+body.theme-shinkai .quest-tab {
+  border-color: #2c4e80;
+  background: #ffffff;
+  color: #162742;
+}
+
+body.theme-shinkai .hud-btn.active,
+body.theme-shinkai .start-btn-primary {
+  background: #2374db;
+  color: #ffffff;
+  border-color: #163a70;
+}
+
+body.theme-shinkai .quest-tab.active,
+body.theme-shinkai .hud-interact-prompt {
+  background: #ffcf5c;
+  border-color: #24416b;
+  color: #162742;
+}
+
+body.theme-shinkai .hud-quest-toast {
+  background: #f2f7ff;
+  border-color: #24416b;
+  color: #162742;
+}
+
+body.theme-shinkai .hud-quest-toast.toast-complete {
+  background: #4ab596;
+  color: #ffffff;
+}
+
+body.theme-shinkai .start-customize-box {
+  background: #eaf3ff;
+  border-color: #24416b;
+}
+
+body.theme-shinkai .start-customize-title {
+  color: #1a4b96;
+}
+
+body.theme-shinkai .start-customize-field {
+  color: #24416b;
+}
+
 body.theme-ghibli {
   background: #d5edf2;
 }
@@ -1587,6 +1700,29 @@ body.theme-ghibli .start-title,
 body.theme-ghibli .quest-title-text,
 body.theme-ghibli .quest-card-title {
   font-family: "Noto Serif TC", "Noto Sans TC", serif;
+}
+
+body.theme-ghibli .start-customize-box {
+  background: #f6ebd4;
+  border-color: #5c4636;
+}
+
+body.theme-ghibli .start-customize-title {
+  color: #4a3525;
+}
+
+body.theme-ghibli .start-customize-field {
+  color: #3b2c20;
+}
+
+body.theme-ghibli-4tone .start-customize-box {
+  background: #d8ebe3;
+  border-color: #1e363f;
+}
+
+body.theme-ghibli-4tone .start-customize-title,
+body.theme-ghibli-4tone .start-customize-field {
+  color: #16292e;
 }
 
 /* 行動裝置自動橫向顯示、偽全螢幕滿版配置與橫向緊湊排版 */
@@ -1897,4 +2033,22 @@ body.mobile-landscape .start-tips-grid.compact {
 body.mobile-landscape .start-btn {
   padding: 8px 14px;
   font-size: 14px;
+}
+
+body.mobile-landscape .start-customize-box {
+  padding: 6px 9px;
+  gap: 4px;
+}
+
+body.mobile-landscape .start-customize-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+body.mobile-landscape .start-customize-title {
+  font-size: 10.5px;
+}
+
+body.mobile-landscape .start-customize-field {
+  font-size: 10px;
 }

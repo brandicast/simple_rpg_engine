@@ -44,7 +44,7 @@ const packRoot = activePack.rootDir;
 const batchInboxDir = activePack.batchInboxDir;
 const npcsDir = activePack.npcsDir;
 const batchCachePath = activePack.batchCachePath;
-const BATCH_SCHEMA_VERSION = 'batch-v5';
+const BATCH_SCHEMA_VERSION = 'batch-v7';
 const SUPPORTED_EXTS = ['.json', '.csv', '.tsv', '.xlsx'];
 
 function round2(n) {
@@ -130,6 +130,45 @@ function writeBatchCache(cache) {
   fs.renameSync(tmpPath, batchCachePath);
 }
 
+function isStrictSubpath(parentDir, targetPath) {
+  const absParent = path.resolve(parentDir);
+  const absTarget = path.resolve(targetPath);
+  const rel = path.relative(absParent, absTarget);
+  return Boolean(rel) && !rel.startsWith('..') && !path.isAbsolute(rel);
+}
+
+function collectDiskBatchNpcTargets(npcsRoot, packRootDir) {
+  const targets = new Set();
+  if (!npcsRoot || !fs.existsSync(npcsRoot)) return targets;
+  for (const distEntry of fs.readdirSync(npcsRoot, { withFileTypes: true })) {
+    if (!distEntry.isDirectory()) continue;
+    const distDir = path.join(npcsRoot, distEntry.name);
+    for (const npcEntry of fs.readdirSync(distDir, { withFileTypes: true })) {
+      if (!npcEntry.isDirectory()) continue;
+      const npcDir = path.join(distDir, npcEntry.name);
+      const idxPath = path.join(npcDir, 'index.js');
+      if (
+        fs.existsSync(idxPath) &&
+        fs.readFileSync(idxPath, 'utf8').startsWith('// @generated-by-batch-npc')
+      ) {
+        targets.add(path.relative(packRootDir, npcDir).replace(/\\/g, '/'));
+      }
+    }
+  }
+  return targets;
+}
+
+function pruneEmptyDirIfInside(dirPath, rootBoundary) {
+  if (!isStrictSubpath(rootBoundary, dirPath) || !fs.existsSync(dirPath)) return;
+  try {
+    if (fs.readdirSync(dirPath).length === 0) {
+      fs.rmdirSync(dirPath);
+    }
+  } catch {
+    // 忽略非空或無權限刪除的目錄
+  }
+}
+
 function collectBatchFiles() {
   if (explicitFiles.length > 0) {
     return explicitFiles.map((f) => path.resolve(root, f)).filter((p) => fs.existsSync(p));
@@ -149,9 +188,20 @@ function collectBatchFiles() {
 
 const batchFiles = collectBatchFiles();
 const cache = readBatchCache();
+const prevTargetsBySrc = new Map();
+for (const [cachedSrc, entry] of Object.entries(cache)) {
+  const set = new Set();
+  if (Array.isArray(entry?.items)) {
+    for (const item of entry.items) {
+      if (item?.targetDir) set.add(item.targetDir);
+    }
+  }
+  prevTargetsBySrc.set(cachedSrc, set);
+}
 let cacheDirty = false;
 let generatedCount = 0;
 let skippedCount = 0;
+let removedCount = 0;
 const activeTargets = new Set();
 
 if (batchFiles.length === 0) {
@@ -172,13 +222,25 @@ for (const filePath of batchFiles) {
   const { defaultDistrict, items } = parseNpcBatchFile(filePath);
   if (items.length === 0) {
     console.warn(`[batch-npcs] ${relSrc} 內沒有有效 NPC 項目，已略過`);
+    if (!DRY_RUN) {
+      cache[relSrc] = {
+        fingerprint,
+        items: [],
+        updatedAt: new Date().toISOString(),
+      };
+      cacheDirty = true;
+    }
     continue;
   }
 
   const prevLookups = new Map();
+  const prevSeeds = new Map();
   if (Array.isArray(prevFileEntry?.items)) {
     for (const prev of prevFileEntry.items) {
       if (prev?.id && prev?.rolled) prevLookups.set(prev.id, prev.rolled);
+      if (prev?.id && Number.isFinite(Number(prev?.seedOffset))) {
+        prevSeeds.set(prev.id, Number(prev.seedOffset));
+      }
     }
   }
 
@@ -222,6 +284,13 @@ for (const filePath of batchFiles) {
     const appearAfterQuests = parseQuestIdList(
       raw.appearAfterQuests ?? raw.appearAfterQuest ?? raw['出現前置任務'] ?? raw['前置任務']
     );
+    const appearOnQuestActive = parseQuestIdList(
+      raw.appearOnQuestActive ??
+        raw.appearAfterAcceptQuests ??
+        raw.appearAfterAcceptQuest ??
+        raw['接取後出現任務'] ??
+        raw['接取出現任務']
+    );
     const interSpec = normalizeInteractionSpec(raw, name);
 
     const targetDir = path.join(npcsDir, district, id);
@@ -236,17 +305,11 @@ for (const filePath of batchFiles) {
       fs.existsSync(path.join(targetDir, 'index.js')) &&
       fs.existsSync(path.join(targetDir, 'README.md'));
 
-    const explicitApp = {
-      colors: raw.colors || (typeof raw.appearance === 'object' ? raw.appearance?.colors : undefined),
-      hairStyle: raw.hairStyle || (typeof raw.appearance === 'object' ? raw.appearance?.hairStyle : undefined),
-      outfitStyle: raw.outfitStyle || (typeof raw.appearance === 'object' ? raw.appearance?.outfitStyle : undefined),
-      bodyScale: raw.bodyScale || (typeof raw.appearance === 'object' ? raw.appearance?.bodyScale : undefined),
-      accessories: raw.accessories || (typeof raw.appearance === 'object' ? raw.appearance?.accessories : undefined),
-      animation: parseNpcAnimation(
-        raw.animation ?? raw.appearance?.animation,
-        'none'
-      ),
-    };
+    const explicitAnim = parseNpcAnimation(
+      raw.animation ?? raw.appearance?.animation,
+      'none'
+    );
+    const seedOffset = REROLL ? Math.floor(Math.random() * 1e9) : (prevSeeds.get(id) || 0);
 
     const rolled =
       !REROLL && prevLookups.get(id)
@@ -255,11 +318,11 @@ for (const filePath of batchFiles) {
             archetype,
             gender,
             name,
-            explicit: explicitApp,
-            seedOffset: REROLL ? Math.floor(Math.random() * 1e9) : 0,
+            explicit: { animation: explicitAnim },
+            seedOffset,
           });
 
-    nextCachedItems.push({ id, targetDir: relTargetDir, rolled });
+    nextCachedItems.push({ id, targetDir: relTargetDir, seedOffset, rolled });
 
     if (isFileHit) {
       skippedCount++;
@@ -295,6 +358,7 @@ for (const filePath of batchFiles) {
 - 產生來源：\`npm run batch-npcs\`（\`${relSrc}\`）
 - 座標與面向：${latlon ? `GPS \`(${latlon[0]}, ${latlon[1]})\` ➔ 世界座標 ` : ''}\`(${coords[0]}, ${coords[1]})\`（面向 \`${facing}\`）
 - 出現前置任務：${appearAfterQuests.length > 0 ? appearAfterQuests.map((q) => `\`${q}\``).join('、') : '開局即出現（無前置限制）'}
+- 接取即出現任務：${appearOnQuestActive.length > 0 ? appearOnQuestActive.map((q) => `\`${q}\``).join('、') : '無（不限接取任務）'}
 - 物種／性別：\`${archetype}\` / \`${rolled.gender}\`${rolled.hairStyle ? `（髮型 \`${rolled.hairStyle}\`）` : ''}
 - 外表描述原文：${appearanceText || '（未填寫，採自動配色）'}
 - 動態解析特徵：${rolled.summaryTags?.length ? rolled.summaryTags.join('、') : '標準造型'}
@@ -304,19 +368,12 @@ for (const filePath of batchFiles) {
       'utf8'
     );
 
-    const hasCustomScale =
-      rolled.bodyScale &&
-      (rolled.bodyScale.x !== 1 || rolled.bodyScale.y !== 1 || rolled.bodyScale.z !== 1);
-
     const npcBuildSpec = {
       name,
       archetype,
-      gender: rolled.gender,
-      ...(rolled.hairStyle ? { hairStyle: rolled.hairStyle } : {}),
-      ...(rolled.outfitStyle && rolled.outfitStyle !== 'default' ? { outfitStyle: rolled.outfitStyle } : {}),
-      ...(hasCustomScale ? { bodyScale: rolled.bodyScale } : {}),
-      colors: rolled.colors,
-      accessories: rolled.accessories,
+      gender,
+      ...(appearanceText ? { description: appearanceText } : {}),
+      ...(seedOffset ? { appearanceSeed: seedOffset } : {}),
       animation: rolled.animation,
     };
 
@@ -355,7 +412,7 @@ export default defineObject({
   district: ${JSON.stringify(district)},
   interactive: true,
   position: [X, Z],
-${appearAfterQuests.length > 0 ? `  appearAfterQuests: ${JSON.stringify(appearAfterQuests)},\n` : ''}  cameraView: {
+${appearAfterQuests.length > 0 ? `  appearAfterQuests: ${JSON.stringify(appearAfterQuests)},\n` : ''}${appearOnQuestActive.length > 0 ? `  appearOnQuestActive: ${JSON.stringify(appearOnQuestActive)},\n` : ''}  cameraView: {
     pos: [${round2(coords[0] + fv.dx * 3.5 + 1.5)}, 2.1, ${round2(coords[1] + fv.dz * 3.5 + 2.2)}],
     target: [X, 1.0, Z],
   },
@@ -398,28 +455,67 @@ ${appearAfterQuests.length > 0 ? `  appearAfterQuests: ${JSON.stringify(appearAf
   }
 }
 
-if (!DRY_RUN) {
-  const activeRelFiles = new Set(batchFiles.map((f) => path.relative(packRoot, f).replace(/\\/g, '/')));
+const activeRelFiles = new Set(batchFiles.map((f) => path.relative(packRoot, f).replace(/\\/g, '/')));
+const staleCandidates = new Set();
+
+if (explicitFiles.length === 0) {
+  for (const prevSet of prevTargetsBySrc.values()) {
+    for (const targetDir of prevSet) {
+      if (!activeTargets.has(targetDir)) staleCandidates.add(targetDir);
+    }
+  }
+  for (const diskTarget of collectDiskBatchNpcTargets(npcsDir, packRoot)) {
+    if (!activeTargets.has(diskTarget)) staleCandidates.add(diskTarget);
+  }
+} else {
+  const otherCachedTargets = new Set();
   for (const [cachedSrc, entry] of Object.entries(cache)) {
-    if (Array.isArray(entry?.items)) {
-      for (const item of entry.items) {
-        if (!item?.targetDir || activeTargets.has(item.targetDir)) continue;
-        const absDir = path.join(packRoot, item.targetDir);
-        const idx = path.join(absDir, 'index.js');
-        if (fs.existsSync(idx) && fs.readFileSync(idx, 'utf8').startsWith('// @generated-by-batch-npc')) {
-          fs.rmSync(absDir, { recursive: true, force: true });
-          console.log(`[batch-npcs] 已清理過時批次 NPC 目錄：${item.targetDir}`);
-        }
+    if (activeRelFiles.has(cachedSrc) || !Array.isArray(entry?.items)) continue;
+    for (const item of entry.items) {
+      if (item?.targetDir) otherCachedTargets.add(item.targetDir);
+    }
+  }
+  for (const relSrc of activeRelFiles) {
+    const prevSet = prevTargetsBySrc.get(relSrc);
+    if (!prevSet) continue;
+    for (const targetDir of prevSet) {
+      if (!activeTargets.has(targetDir) && !otherCachedTargets.has(targetDir)) {
+        staleCandidates.add(targetDir);
       }
     }
-    if (explicitFiles.length === 0 && !activeRelFiles.has(cachedSrc)) {
-      delete cache[cachedSrc];
-      cacheDirty = true;
+  }
+}
+
+for (const relTargetDir of staleCandidates) {
+  const absDir = path.resolve(packRoot, relTargetDir);
+  if (!isStrictSubpath(npcsDir, absDir)) continue;
+  const idx = path.join(absDir, 'index.js');
+  if (!fs.existsSync(idx) || !fs.readFileSync(idx, 'utf8').startsWith('// @generated-by-batch-npc')) {
+    continue;
+  }
+  if (DRY_RUN) {
+    removedCount++;
+    console.log(`[batch-npcs --dry-run] 將清理過時批次 NPC 目錄：${relTargetDir}`);
+  } else {
+    fs.rmSync(absDir, { recursive: true, force: true });
+    pruneEmptyDirIfInside(path.dirname(absDir), npcsDir);
+    removedCount++;
+    console.log(`[batch-npcs] 已清理過時批次 NPC 目錄：${relTargetDir}`);
+  }
+}
+
+if (!DRY_RUN) {
+  if (explicitFiles.length === 0) {
+    for (const cachedSrc of Object.keys(cache)) {
+      if (!activeRelFiles.has(cachedSrc)) {
+        delete cache[cachedSrc];
+        cacheDirty = true;
+      }
     }
   }
   if (cacheDirty) writeBatchCache(cache);
 }
 
 console.log(
-  `${DRY_RUN ? '[dry-run] ' : ''}批次匯入完成：生成/更新 ${generatedCount} 位、略過未變更 ${skippedCount} 位。`
+  `${DRY_RUN ? '[dry-run] ' : ''}批次匯入完成：生成/更新 ${generatedCount} 位、略過未變更 ${skippedCount} 位、清理過時 ${removedCount} 位。`
 );

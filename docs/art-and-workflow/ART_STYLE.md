@@ -1,19 +1,19 @@
 # 美術風格規範（Art Style Guide）
 
-本專案仿照 `wenzhotw/nccu100`（蓋亞造界．政大百年慶版）的視覺規範，專注於「**吉卜力手繪水彩（預設）**」、「**吉卜力四階色塊（CraftzDog）**」與「**吉卜力油畫厚塗（開源著色器）**」三種可即時切換的吉卜力風格。無論從什麼角度或光源的實景照片出發，**所有 3D 物件底層皆須嚴守統一的純程式卡通規格**，才得以在三種吉卜力風格間無縫轉換。
+本專案仿照 `wenzhotw/nccu100`（蓋亞造界．政大百年慶版）的視覺規範，支援「**新海誠晴空動畫（預設 `shinkai`）**」以及「**吉卜力手繪水彩**」、「**吉卜力四階色塊（CraftzDog）**」、「**吉卜力油畫厚塗（開源著色器）**」四種可即時切換的動畫美術風格。無論從什麼角度或光源的實景照片出發，**所有 3D 物件底層皆須嚴守統一的純卡通／動畫材質管線**，才得以在四種風格間無縫轉換。
 
 ## 1. 一句話風格
 
-**明亮、飽和、乾淨的純程式卡通量體（吉卜力水彩／四階色塊／油畫厚塗共用幾何與材質管線），立體量體附有動態主題描邊（預設吉卜力暖棕 `#4a382b`），造型簡化成基本幾何＋平塗 Canvas 貼圖，不用寫實照片貼圖。**
+**明亮、飽和、乾淨的動畫量體（`shinkai` 晴空動畫與吉卜力三風格共用幾何與材質管線）：`shinkai` 主題採環境無描邊（僅主角與 NPC 保留細緻動漫線條 `CHAR_OUT`）、高對比冷藍陰影與暖金高光、遠景空氣透視；`ghibli` 主題附有動態主題描邊；貼圖採平塗 Canvas 貼圖或置於 `textures/`／`assets/textures/` 的風格化可平鋪貼圖，嚴禁直接使用寫實照片當貼圖。**
 
 ## 2. 硬規則（`npm run check` 會自動擋下違規）
 
 | 規則 | 說明 | 禁止事項 |
 | --- | --- | --- |
-| 材質 | 只能用 `toon()`、`basic({ ... })`，或帶 `gradientMap: GRAD` 的 `MeshToonMaterial` | 禁止 `MeshStandardMaterial`、`MeshPhysicalMaterial`、`MeshPhongMaterial`、`MeshLambertMaterial`；禁止呼叫 `basic('#hex')` 純字串參數 |
-| 貼圖 | 所有窗格、磚紋、木紋、招牌文字一律用 `canvasTex()`、`hText()`、`vText()` 畫平塗色塊 | 禁止 `TextureLoader`、禁止 `import` `.jpg` / `.png` / `.webp` 當 3D 貼圖 |
+| 材質 | 只能用 `toon()`、`toonMapped()`、`basic({ ... })`，或帶 `gradientMap: GRAD` 的 `MeshToonMaterial` | 禁止 `MeshStandardMaterial`、`MeshPhysicalMaterial`、`MeshPhongMaterial`、`MeshLambertMaterial`；禁止呼叫 `basic('#hex')` 純字串參數 |
+| 貼圖 | 窗格、磚紋、木紋、招牌文字建議使用 `canvasTex()`、`hText()`、`vText()`，或透過 `TextureLoader`／`import` 載入置於 `textures/` 或 `assets/textures/` 的風格化貼圖；允許匯入 `.glb/.gltf/.vrm`（載入後材質須轉為 `toon()`） | 禁止從 `photos/` 或 `photos-inbox/` 匯入圖片或以 `TextureLoader` 直接貼實景照片 |
 | 參考照片 | 照片僅供人與 AI 判讀造型，放在 `<pack>/photos-inbox/` 或模組的 `photos/` | 禁止將照片原檔打包進遊戲資產或貼到模型表面 |
-| 描邊 | 立體量體使用 `OUT` 共用描邊材質（`out: 0.015` ～ `0.06` 公尺，色碼隨主題自動切換，在 `ghibli-4tone` 下會自動隱藏） | 地面 `flat()`、牆面看板 `plane()`、半透明物件**不加描邊** |
+| 描邊 | 建築／環境描邊使用 `OUT` / `ENV_LINE_OUT`（`shinkai` 與 `ghibli-4tone` 下自動隱藏）；角色描邊會在 `player.js` / `npc-kit.js` 自動對應至 `CHAR_OUT` | 地面 `flat()`、牆面看板 `plane()`、半透明物件**不加描邊**；環境線框禁止寫死 `new THREE.LineBasicMaterial`，一律共用 `ENV_LINE_OUT` |
 | 模組邊界 | 物件、分區 NPC、主角模型之間各自獨立；資料包模組統一使用 `@engine/...` 匯入引擎工具 | 禁止同層跨模組 `import`（`../other/`）；建築共用工具放 `src/world/building-kit.js`，NPC 工具放 `src/world/npc-kit.js` |
 
 ## 3. 尺度與座標

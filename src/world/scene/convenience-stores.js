@@ -210,13 +210,11 @@ function createZoneStoreAssets(disposables) {
   const goodsMatA = toon('#ffb627');
   const goodsMatB = toon('#56b89e');
   const atmMat = toon('#3f6bb8');
-  const outlineMat = new THREE.LineBasicMaterial({ color: '#2a2c4a' });
-  disposables.materials.push(doorMat, glassMat, interiorBackMat, shelfMat, goodsMatA, goodsMatB, atmMat, outlineMat);
+  disposables.materials.push(glassMat, interiorBackMat);
 
   function addTrackedBlock(parent, w, h, d, x, y, z, color) {
     const mesh = block(x, y, z, w, h, d, color, 0, parent);
     disposables.geometries.push(mesh.geometry);
-    disposables.materials.push(mesh.material);
     return mesh;
   }
 
@@ -237,7 +235,6 @@ function createZoneStoreAssets(disposables) {
     const bodyMat = toon(meta.bodyColor);
     const roofMat = toon(meta.roofColor);
     const trimMat = toon(meta.trimColor);
-    disposables.materials.push(bodyMat, roofMat, trimMat);
 
     const entry = { key, meta, fasciaMat, bladeMat, bodyMat, roofMat, trimMat };
     map.set(key, entry);

@@ -22,11 +22,12 @@ const ZONE_LOADERS = {
 
 const LOAD_MARGIN = 260;
 const UNLOAD_MARGIN = 780;
-const MAX_LOADED_ZONES = 2;
+const MAX_LOADED_ZONES = 4;
 
 const loadedZones = new Map(); // zoneId -> { id, meta, data, built, lastUsed }
 const inflightLoads = new Map(); // zoneId -> Promise
 let cachedReplacedOsmIds = new Set();
+let streamSeq = 0;
 
 export function setZoneReplacedOsmIds(ids) {
   cachedReplacedOsmIds = ids instanceof Set ? ids : new Set(ids || []);
@@ -41,8 +42,15 @@ function unloadZone(zoneId) {
 }
 
 function evictFarZones(px, pz, protectedIds = new Set()) {
+  const safeProtected = new Set(protectedIds);
   for (const [id, entry] of loadedZones.entries()) {
-    if (protectedIds.has(id)) continue;
+    if (distanceToBbox(px, pz, entry.meta.bbox) <= 0.5) {
+      safeProtected.add(id);
+    }
+  }
+
+  for (const [id, entry] of loadedZones.entries()) {
+    if (safeProtected.has(id)) continue;
     const dist = distanceToBbox(px, pz, entry.meta.bbox);
     if (dist > UNLOAD_MARGIN) {
       unloadZone(id);
@@ -51,11 +59,14 @@ function evictFarZones(px, pz, protectedIds = new Set()) {
 
   while (loadedZones.size > MAX_LOADED_ZONES) {
     let victimId = null;
-    let oldest = Infinity;
+    let farthestDist = -Infinity;
+    let oldestTime = Infinity;
     for (const [id, entry] of loadedZones.entries()) {
-      if (protectedIds.has(id)) continue;
-      if (entry.lastUsed < oldest) {
-        oldest = entry.lastUsed;
+      if (safeProtected.has(id)) continue;
+      const dist = distanceToBbox(px, pz, entry.meta.bbox);
+      if (dist > farthestDist + 0.5 || (Math.abs(dist - farthestDist) <= 0.5 && entry.lastUsed < oldestTime)) {
+        farthestDist = dist;
+        oldestTime = entry.lastUsed;
         victimId = id;
       }
     }
@@ -64,7 +75,10 @@ function evictFarZones(px, pz, protectedIds = new Set()) {
   }
 }
 
-export async function loadZoneById(zoneId, { replacedOsmIds = cachedReplacedOsmIds, anchorPos = null } = {}) {
+export async function loadZoneById(
+  zoneId,
+  { replacedOsmIds = cachedReplacedOsmIds, anchorPos = null, skipEvict = false } = {}
+) {
   const existing = loadedZones.get(zoneId);
   if (existing) {
     existing.lastUsed = performance.now();
@@ -90,8 +104,10 @@ export async function loadZoneById(zoneId, { replacedOsmIds = cachedReplacedOsmI
       lastUsed: performance.now(),
     };
     loadedZones.set(zoneId, entry);
-    const [ax, az] = anchorPos || meta.center;
-    evictFarZones(ax, az, new Set([zoneId]));
+    if (!skipEvict) {
+      const [ax, az] = anchorPos || meta.center;
+      evictFarZones(ax, az, new Set([zoneId]));
+    }
     return entry;
   })();
 
@@ -104,23 +120,32 @@ export async function loadZoneById(zoneId, { replacedOsmIds = cachedReplacedOsmI
 }
 
 export async function ensureZonesNear(x, z, opts = {}) {
+  const seq = ++streamSeq;
   const targets = [];
   for (const meta of ZONES_MANIFEST) {
     const d = distanceToBbox(x, z, meta.bbox);
     if (d <= LOAD_MARGIN) {
-      targets.push(meta.id);
-      const existing = loadedZones.get(meta.id);
-      if (existing) existing.lastUsed = performance.now();
+      targets.push({ meta, d });
     }
   }
+  targets.sort((a, b) => a.d - b.d);
+  const selected = targets.slice(0, MAX_LOADED_ZONES);
+  for (const { meta } of selected) {
+    const existing = loadedZones.get(meta.id);
+    if (existing) existing.lastUsed = performance.now();
+  }
 
-  if (targets.length > 0) {
+  if (selected.length > 0) {
     await Promise.all(
-      targets.map((id) => loadZoneById(id, { ...opts, anchorPos: [x, z] }))
+      selected.map(({ meta }) => loadZoneById(meta.id, { ...opts, anchorPos: [x, z], skipEvict: true }))
     );
   }
 
-  evictFarZones(x, z, new Set(targets));
+  if (seq !== streamSeq) {
+    return getLoadedZoneIds();
+  }
+
+  evictFarZones(x, z, new Set(selected.map(({ meta }) => meta.id)));
   return getLoadedZoneIds();
 }
 

@@ -21,7 +21,7 @@
    - 若要對自動產生的 `index.js` 或 `interior.js` 做人工／AI 精雕，**務必移除首行 `// @generated-by-sync-inbox` 或 `// @generated-by-batch-npc` 註解**，避免下次執行同步或批次匯入時被覆寫或誤刪。
 6. **JSON 規格與 NPC 互動原則**：
    - 所有 `info.json` 與批次 JSON 的 `facing` 一律使用 **`"e"`（東）／`"w"`（西）／`"s"`（南）／`"n"`（北）**（程式內部仍向後相容 `+x`/`-x`/`+z`/`-z`）。
-   - `archetype` 支援：`human`（搭配 `gender`: `male` / `female` / `男生` / `女生` 與 `hairStyle`）、`cow`（乳牛）、`horse`（馬）、`pig`（小豬）、`cat`、`dog`、`robot`、`plush`。
+   - `archetype` 支援：`human`（搭配 `gender`: `male` / `female` / `男生` / `女生` 與 `hairStyle`）、`cow`（乳牛）、`horse`（馬）、`pig`（小豬）、`panda`（熊貓）、`cat`、`dog`、`robot`、`plush`。
    - NPC 若沒有設定 `dialog.options`（或設為 `[]`），**不可強迫生出預設選項選單**；需要多輪對話時使用 `dialog.start` + `dialog.nodes` + `steps` + `options[].next` + `action: 'close' | 'teleport:X,Z' | 'mrt:ID' | 'enter:ID'`。
    - NPC 頭頂名字牌固定大字清晰且每幀朝向攝影機／玩家；對話視窗採「上方說話卡片＋下方獨立選項卡片」分離設計。
    - **任務系統與資料包設定**：任務定義集中於 `<pack>/quests/*.json`（詳見 `docs/architecture/QUEST_SYSTEM.md`），主角預設模型、出生座標／室內外樓層與主角的家定義於 `<pack>/game.json`；由 `src/systems/quests.js` 追蹤狀態並顯示於右上角可收合任務面板；玩家位置與樓層由 `src/core/save-store.js` 依 `saveNamespace` 持久化，配合 `src/ui/start-overlay.js` 提供首次開始／繼續上次位置／重新開始流程。可用 `npm run game-pack -- list|use|create` 或整合工坊切換／建立新遊戲資料包，亦可用 `npm run dev:engine` 測試純主程式參考模式。
@@ -38,7 +38,7 @@
    - **台灣街景道路與 3D 立體人行道**：所有開放區域皆應透過 `zone-builder.js` 與 `street-furniture.js` 呈現立體凸起人行道（`0.08m` 緣石與連鎖磚／導盲磚）、排水溝／人孔蓋／交通標線／巷弄綠底人行道，以及路口柏油墊片、黃網狀線、斑馬線與防撞車阻。
 3. **主要知名建築與地標一律擬真建模**：查詢該區真實地標、車站、校門或特色景點的網路照片與外觀描述，於 `src/world/objects/<id>/` 依賽璐珞硬規則建置獨立 3D 地標（必要時以 `replacesOsmIds` 替換原灰盒並對齊實景旋轉角度）。
 4. **交通接駁、記憶體管理與離線保底**：
-   - 於 `src/world/scene/zone-manager.js` 註冊 lazy chunk（保持 `MAX_LOADED_ZONES = 2` 離開自動 `dispose()`），同步補齊對應的捷運／高鐵／客運或計程車轉乘站點與小地圖範圍。
+   - 於 `src/world/scene/zone-manager.js` 註冊 lazy chunk（保持 `MAX_LOADED_ZONES = 4` 確保四角相鄰分區不互踢，離開自動 `dispose()`），同步補齊對應的捷運／高鐵／客運或計程車轉乘站點與小地圖範圍。
    - 所有外部連線（氣象 API、OSM / Nominatim 查詢等）必須設有明確 timeout 與預設 fallback，**無法連線時絕不可阻塞或使程式黑屏／藍屏崩潰**。
 5. **網路存取、`/iamgod` 管理面板與行動裝置相容**：
    - `vite.config.js` 預設監聽 `0.0.0.0`（`allowedHosts: true`），支援區網平板／手機連線自動啟用觸控模式（`touch-controls.js`）與行動全螢幕模式（`fullscreen.js` + `manifest.webmanifest`）。

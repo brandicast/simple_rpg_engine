@@ -217,6 +217,20 @@ function getRequiredAppearQuests(npcDef) {
   return [];
 }
 
+function getRequiredActiveAppearQuests(npcDef) {
+  const raw =
+    npcDef?.appearOnQuestActive ??
+    npcDef?.appearAfterAcceptQuests ??
+    npcDef?.appearAfterAcceptQuest;
+  if (Array.isArray(raw)) {
+    return raw.map((s) => String(s || '').trim()).filter(Boolean);
+  }
+  if (typeof raw === 'string' && raw.trim()) {
+    return raw.split(/[;,，|、\s]+/).map((s) => s.trim()).filter(Boolean);
+  }
+  return [];
+}
+
 function hideNpcUntilUnlocked(npcDef, rig, requiredQuests) {
   captureSnapshotIfNeeded(npcDef, rig);
   detachInitialCollider(rig);
@@ -245,22 +259,30 @@ function hideNpcUntilUnlocked(npcDef, rig, requiredQuests) {
 }
 
 export function applyQuestNpcSnapshot(snapshot) {
+  const activeQuests = Array.isArray(snapshot?.active) ? snapshot.active : [];
   const completedQuests = Array.isArray(snapshot?.completed) ? [...snapshot.completed] : [];
   // 依完成時間由舊到新排序，確保較晚完成的任務規則可覆寫先前位置
   completedQuests.sort((a, b) => String(a.completedAt || '').localeCompare(String(b.completedAt || '')));
   const completedIdSet = new Set(completedQuests.map((q) => q.id));
+  const acceptedOrCompletedIdSet = new Set([
+    ...completedIdSet,
+    ...activeQuests.map((q) => q.id),
+  ]);
 
-  // 0. 檢查綁定前置出現任務（appearAfterQuests）但尚未達成條件的 NPC，先予以隱藏
+  // 0. 檢查綁定前置出現任務（appearAfterQuests：完成後；appearOnQuestActive：接取後）但尚未達成條件的 NPC，先予以隱藏
   const hiddenByQuestIds = new Set();
   for (const obj of registeredObjects) {
     if (obj.category !== 'npc' || obj.inMapBounds === false) continue;
-    const reqQuests = getRequiredAppearQuests(obj);
-    if (reqQuests.length === 0) continue;
-    if (!reqQuests.every((qId) => completedIdSet.has(qId))) {
+    const reqCompleted = getRequiredAppearQuests(obj);
+    const reqAccepted = getRequiredActiveAppearQuests(obj);
+    if (reqCompleted.length === 0 && reqAccepted.length === 0) continue;
+    const completedOk = reqCompleted.every((qId) => completedIdSet.has(qId));
+    const acceptedOk = reqAccepted.every((qId) => acceptedOrCompletedIdSet.has(qId));
+    if (!completedOk || !acceptedOk) {
       hiddenByQuestIds.add(obj.id);
       const rig = getNpcRigById(obj.id);
       if (rig) {
-        hideNpcUntilUnlocked(obj, rig, reqQuests);
+        hideNpcUntilUnlocked(obj, rig, [...reqCompleted, ...reqAccepted]);
       } else {
         obj._hiddenByQuest = true;
       }

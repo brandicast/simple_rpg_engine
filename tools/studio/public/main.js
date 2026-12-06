@@ -2,6 +2,7 @@ import { initModelsView } from './modules/models-view.js';
 import { initNpcsView } from './modules/npcs-view.js';
 import { initPackView } from './modules/pack-view.js';
 import { initQuestsView } from './modules/quests-view.js';
+import { initStoryNpcsView } from './modules/story-npcs-view.js';
 
 const statusEl = document.getElementById('studio-status');
 
@@ -25,12 +26,23 @@ async function apiJson(url, opts = {}) {
 const npcsView = initNpcsView({ apiJson, setStatus });
 const questsView = initQuestsView({ apiJson, setStatus });
 const modelsView = initModelsView({ apiJson, setStatus });
+const storyNpcsView = initStoryNpcsView({
+  apiJson,
+  setStatus,
+  onSynced: async () => {
+    await Promise.allSettled([
+      questsView.refreshMeta?.(),
+      modelsView.refreshWorkspace?.(),
+    ]);
+  },
+});
 const packView = initPackView({
   apiJson,
   setStatus,
   onPackChanged: async () => {
     await Promise.allSettled([
       npcsView.init(),
+      storyNpcsView.init(),
       questsView.init(),
       modelsView.init(),
     ]);
@@ -55,6 +67,7 @@ function activateModule(modId, { updateHash = true } = {}) {
     modelsView.refreshWorkspace?.();
   } else if (target === 'npcs') {
     npcsView.refreshQuests?.();
+    storyNpcsView.refresh?.();
   }
 }
 
@@ -70,6 +83,7 @@ if (initialHash) {
 Promise.allSettled([
   packView.init(),
   npcsView.init(),
+  storyNpcsView.init(),
   questsView.init(),
   modelsView.init(),
 ]).then((results) => {

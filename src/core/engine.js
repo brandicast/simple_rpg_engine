@@ -15,11 +15,22 @@ export const camera = new THREE.PerspectiveCamera(
   2600
 );
 
+export function isCompactPerformanceDevice() {
+  if (typeof window === 'undefined') return false;
+  const coarse = Boolean(window.matchMedia?.('(pointer: coarse)')?.matches);
+  const touchPts = Number(navigator?.maxTouchPoints || 0) > 0;
+  const smallViewport = Math.min(window.innerWidth || 1280, window.innerHeight || 720) <= 1080;
+  const lowCores = Number(navigator?.hardwareConcurrency || 8) <= 4;
+  return (coarse || touchPts) && (smallViewport || lowCores);
+}
+
+const COMPACT_DEVICE = isCompactPerformanceDevice();
+
 export const renderer = new THREE.WebGLRenderer({
   antialias: true,
   preserveDrawingBuffer: true, // 確保隨時按下截圖鍵都能擷取到畫面
 });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, COMPACT_DEVICE ? 1.35 : 1.85));
 renderer.setSize(window.innerWidth, window.innerHeight, false);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -27,7 +38,7 @@ renderer.toneMappingExposure = 1.08;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
-/* ---------- 三色漸層天空穹頂（支持早晨／正午／黃昏／夜晚／雨天與太陽散射光暈動態過渡） ---------- */
+/* ---------- 三色漸層天空穹頂（支持早晨／正午／黃昏／夜晚／雨天、新海誠積雲與飛機雲） ---------- */
 const skyGeo = new THREE.SphereGeometry(1800, 28, 18);
 const skyMat = new THREE.ShaderMaterial({
   side: THREE.BackSide,
@@ -42,6 +53,12 @@ const skyMat = new THREE.ShaderMaterial({
     uSunGlowStrength: { value: 0.0 },
     uHorizonGlowColor: { value: new THREE.Color('#ffd0a6') },
     uHorizonGlowStrength: { value: 0.0 },
+    uShinkaiSky: { value: 0.0 },
+    uCloudCover: { value: 0.25 },
+    uTime: { value: 0.0 },
+    uCloudSunColor: { value: new THREE.Color('#fffdf6') },
+    uCloudShadowColor: { value: new THREE.Color('#6f8fd1') },
+    uContrailStrength: { value: 0.75 },
   },
   vertexShader: `
     varying vec3 vLocalDir;
@@ -60,7 +77,35 @@ const skyMat = new THREE.ShaderMaterial({
     uniform float uSunGlowStrength;
     uniform vec3 uHorizonGlowColor;
     uniform float uHorizonGlowStrength;
+    uniform float uShinkaiSky;
+    uniform float uCloudCover;
+    uniform float uTime;
+    uniform vec3 uCloudSunColor;
+    uniform vec3 uCloudShadowColor;
+    uniform float uContrailStrength;
     varying vec3 vLocalDir;
+
+    float skyHash(vec2 p) {
+      return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+    }
+    float skyNoise(vec2 p) {
+      vec2 i = floor(p);
+      vec2 f = fract(p);
+      vec2 u = f * f * (3.0 - 2.0 * f);
+      return mix(
+        mix(skyHash(i + vec2(0.0, 0.0)), skyHash(i + vec2(1.0, 0.0)), u.x),
+        mix(skyHash(i + vec2(0.0, 1.0)), skyHash(i + vec2(1.0, 1.0)), u.x),
+        u.y
+      );
+    }
+    float skyFbm(vec2 p) {
+      float v = 0.0;
+      v += skyNoise(p) * 0.58;
+      v += skyNoise(p * 2.15 + vec2(4.7, 1.9)) * 0.28;
+      v += skyNoise(p * 4.45 + vec2(9.2, 5.4)) * 0.14;
+      return v;
+    }
+
     void main() {
       vec3 dir = normalize(vLocalDir);
       float h = clamp(dir.y, 0.0, 1.0);
@@ -79,6 +124,32 @@ const skyMat = new THREE.ShaderMaterial({
         fullMix += uSunGlowColor * (mieWide + mieCore) * uSunGlowStrength;
       }
 
+      if (uShinkaiSky > 0.001 && dir.y > 0.005) {
+        float horizonFade = smoothstep(0.015, 0.14, dir.y);
+        vec2 cuv = dir.xz / max(dir.y + 0.16, 0.08);
+
+        float cirrus = skyNoise(cuv * vec2(1.4, 0.32) + vec2(3.1, uTime * 0.002));
+        float cirrusAlpha = smoothstep(0.64, 0.88, cirrus) * smoothstep(0.16, 0.45, dir.y) * 0.22;
+        fullMix = mix(fullMix, uCloudSunColor, cirrusAlpha * uShinkaiSky);
+
+        if (uContrailStrength > 0.005) {
+          float lineDist = abs(dir.x * 0.62 + dir.z * 0.45 - 0.12 - dir.y * 0.35);
+          float contrail = exp(-lineDist * 260.0) * smoothstep(0.18, 0.38, dir.y) * smoothstep(0.95, 0.55, dir.y);
+          contrail *= 0.65 + 0.35 * skyNoise(dir.xz * 28.0);
+          fullMix = mix(fullMix, vec3(0.98, 0.99, 1.0), clamp(contrail * 0.65 * uContrailStrength * uShinkaiSky, 0.0, 0.7));
+        }
+
+        float f = skyFbm(cuv * 0.42 + vec2(uTime * 0.004, uTime * 0.0015));
+        float threshold = mix(0.62, 0.34, clamp(uCloudCover, 0.0, 1.0));
+        float cloudAlpha = smoothstep(threshold, threshold + 0.16, f) * horizonFade;
+        float sunSide = clamp(dot(dir, normalize(uSunDir)) * 0.5 + 0.5, 0.0, 1.0);
+        float cloudTop = smoothstep(threshold, threshold + 0.28, f) * 0.55 + dir.y * 0.45;
+        float rimLight = pow(sunSide, 3.0) * smoothstep(threshold + 0.18, threshold, f);
+        vec3 cloudCol = mix(uCloudShadowColor, uCloudSunColor, clamp(cloudTop * 0.75 + sunSide * 0.38, 0.0, 1.0));
+        cloudCol += uSunGlowColor * rimLight * 0.38;
+        fullMix = mix(fullMix, cloudCol, cloudAlpha * 0.92 * uShinkaiSky);
+      }
+
       gl_FragColor = vec4(fullMix, 1.0);
     }
   `,
@@ -94,7 +165,8 @@ scene.add(hemiLight);
 const sunLight = new THREE.DirectionalLight('#fff2d6', 1.65);
 sunLight.position.set(45, 72, 30);
 sunLight.castShadow = true;
-sunLight.shadow.mapSize.set(2048, 2048);
+const shadowMapRes = COMPACT_DEVICE ? 1024 : 2048;
+sunLight.shadow.mapSize.set(shadowMapRes, shadowMapRes);
 sunLight.shadow.camera.near = 5;
 sunLight.shadow.camera.far = 220;
 sunLight.shadow.camera.left = -80;
@@ -138,7 +210,7 @@ export function updatePostProcessAtmosphere(params) {
 export function setPostProcessActive(enabled, theme = null) {
   usePostProcess = Boolean(enabled);
   if (usePostProcess && !postProcessor) {
-    postProcessor = createPostProcessor(renderer, camera, scene);
+    postProcessor = createPostProcessor(renderer, camera, scene, { compact: COMPACT_DEVICE });
     const { width: w, height: h } = getStageSize();
     postProcessor.resize(w, h);
   }
@@ -159,7 +231,7 @@ export function resizeEngine() {
   const { width: w, height: h } = getStageSize();
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, COMPACT_DEVICE ? 1.35 : 1.85));
   renderer.setSize(w, h, false);
   postProcessor?.resize(w, h);
 }

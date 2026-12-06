@@ -1,30 +1,33 @@
 /**
  * 世界視覺主題與 NPC 造型切換中心：
- * 僅保留三種吉卜力風格：吉卜力手繪水彩（ghibli，預設）、吉卜力四階色塊（ghibli-4tone）、
- * 吉卜力油畫厚塗（ghibli-oil），並支援網址參數與 localStorage 記憶偏好
+ * 支援新海誠晴空動畫（shinkai，預設）與吉卜力三風格（ghibli、ghibli-4tone、ghibli-oil），
+ * 並支援網址參數與 localStorage 記憶偏好
  */
 import { ghibli4ToneTheme } from './ghibli-4tone.js';
 import { ghibliOilTheme } from './ghibli-oil.js';
 import { ghibliTheme } from './ghibli.js';
+import { shinkaiTheme } from './shinkai.js';
 
 export const WORLD_THEMES = [
+  shinkaiTheme,
   ghibliTheme,
   ghibli4ToneTheme,
   ghibliOilTheme,
 ];
 const THEME_MAP = {
+  shinkai: shinkaiTheme,
   ghibli: ghibliTheme,
   'ghibli-4tone': ghibli4ToneTheme,
   'ghibli-oil': ghibliOilTheme,
 };
 
-export const VALID_NPC_STYLES = ['blocky', 'storybook'];
+export const VALID_NPC_STYLES = ['vrm', 'storybook', 'blocky'];
 
 const THEME_STORAGE_KEY = 'simple_rpg_engine.theme.v1';
 const NPC_STYLE_STORAGE_KEY = 'simple_rpg_engine.npc_style.v1';
 const POSTPROCESS_STORAGE_KEY = 'simple_rpg_engine.postprocess.v1';
 
-let activeThemeId = 'ghibli';
+let activeThemeId = 'shinkai';
 let npcStylePreference = 'auto'; // 'auto' | 'blocky' | 'storybook'
 let postProcessEnabled = true;
 const listeners = new Set();
@@ -58,6 +61,7 @@ function readSearchParam(name) {
 
 function applyBodyThemeClass() {
   if (typeof document === 'undefined' || !document.body) return;
+  document.body.classList.toggle('theme-shinkai', activeThemeId === 'shinkai');
   document.body.classList.toggle(
     'theme-ghibli',
     activeThemeId === 'ghibli' || activeThemeId === 'ghibli-oil' || activeThemeId === 'ghibli-4tone'
@@ -119,7 +123,7 @@ export function initWorldTheme() {
   } else if (THEME_MAP[savedTheme]) {
     activeThemeId = savedTheme;
   } else {
-    activeThemeId = 'ghibli';
+    activeThemeId = 'shinkai';
   }
 
   const urlNpc = String(readSearchParam('npcStyle') || '').trim().toLowerCase();
@@ -158,7 +162,7 @@ export function initWorldTheme() {
 }
 
 export function setActiveTheme(id, { persist = true, syncPost = true } = {}) {
-  const nextId = THEME_MAP[id] ? id : 'ghibli';
+  const nextId = THEME_MAP[id] ? id : 'shinkai';
   activeThemeId = nextId;
   if (syncPost) {
     postProcessEnabled = Boolean(THEME_MAP[nextId].postprocessDefault);

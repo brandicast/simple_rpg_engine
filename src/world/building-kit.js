@@ -2,6 +2,7 @@
  * 建築與景觀共用工具箱：多面材質方塊、四坡屋頂、窗牆貼圖、招牌文字、卡通樹
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { scene } from '../core/engine.js';
 import { circC, polyC } from '../core/collision.js';
 import {
@@ -16,6 +17,7 @@ import {
   outline,
   plane,
   toon,
+  toonMapped,
 } from '../render/kit.js';
 
 export const ROOFTOP = toon('#c4c7c0');
@@ -106,7 +108,7 @@ export function windowWall(
   const t = _wallTex[key].clone();
   t.repeat.set(rx, ry);
   t.needsUpdate = true;
-  return (_wallMat[matKey] = new THREE.MeshToonMaterial({ map: t, gradientMap: GRAD }));
+  return (_wallMat[matKey] = toonMapped(t));
 }
 
 export function windowBlock(x0, x1, y0, y1, z0, z1, wallOpt, bay = 3.6, floors = 1, out = 0.05, parent = null) {
@@ -169,25 +171,85 @@ export function nameSign(
   return m;
 }
 
-const TRUNK_GEO = new THREE.CylinderGeometry(0.22, 0.34, 2.4, 8);
-const CANOPY_COLORS = ['#4c9a47', '#5cb150', '#6bc35b'];
+const TRUNK_GEO = new THREE.CylinderGeometry(0.20, 0.34, 2.5, 10);
+
+function makeFluffyCanopyGeo(puffs, centerY = 2.9) {
+  const geos = puffs.map(([px, py, pz, sx, sy, sz]) => {
+    const g = new THREE.SphereGeometry(1, 10, 8);
+    g.scale(sx, sy, sz);
+    g.translate(px, py, pz);
+    return g;
+  });
+  const merged = mergeGeometries(geos, false);
+  for (const g of geos) g.dispose();
+
+  // 徑向法線：讓多團樹冠在卡通光照下融合成整片蓬鬆手繪樹叢
+  const pos = merged.attributes.position;
+  const norm = merged.attributes.normal;
+  const v = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    v.set(pos.getX(i), pos.getY(i) - centerY, pos.getZ(i)).normalize();
+    norm.setXYZ(i, v.x, v.y, v.z);
+  }
+  norm.needsUpdate = true;
+  return merged;
+}
+
+const CANOPY_LOWER_GEO = makeFluffyCanopyGeo([
+  [0, 3.05, 0, 1.52, 1.24, 1.52],
+  [0.95, 2.78, 0.48, 1.05, 0.90, 1.02],
+  [-0.86, 2.86, -0.45, 1.02, 0.88, 1.02],
+]);
+const CANOPY_UPPER_GEO = makeFluffyCanopyGeo([
+  [0.12, 3.68, 0.14, 1.18, 0.96, 1.14],
+  [-0.48, 3.45, 0.56, 0.92, 0.80, 0.90],
+]);
+
+let sharedLeafMats = null;
+function getSharedLeafMaterials() {
+  if (!sharedLeafMats) {
+    const leafTex = canvasTex(
+      128,
+      128,
+      (g, w, h) => {
+        g.fillStyle = '#ffffff';
+        g.fillRect(0, 0, w, h);
+        let seed = 7319;
+        const rand = () => {
+          seed = (seed * 1664525 + 1013904223) >>> 0;
+          return seed / 4294967296;
+        };
+        for (let i = 0; i < 64; i++) {
+          const cx = rand() * w;
+          const cy = rand() * h;
+          const r = 7 + rand() * 11;
+          g.fillStyle = i % 3 === 0 ? 'rgba(255, 255, 210, 0.18)' : 'rgba(28, 74, 42, 0.16)';
+          g.beginPath();
+          g.arc(cx, cy, r, 0, Math.PI * 2);
+          g.fill();
+        }
+      },
+      [2, 2]
+    );
+    sharedLeafMats = {
+      lower: toonMapped(leafTex, { color: '#47964a' }),
+      upper: toonMapped(leafTex, { color: '#68c256' }),
+    };
+  }
+  return sharedLeafMats;
+}
 
 export function toonTree(x, z, scale = 1, parent = null) {
   const g = new THREE.Group();
   g.position.set(x, 0, z);
   g.scale.setScalar(scale);
 
-  const trunk = mk(TRUNK_GEO, '#7a5a43', 0, 1.2, 0, { out: 0.04, parent: g });
+  const trunk = mk(TRUNK_GEO, '#7a5a43', 0, 1.25, 0, { out: 0.04, parent: g });
   trunk.name = 'tree-trunk';
 
-  const c0 = mk(SPH, CANOPY_COLORS[0], 0, 3.2, 0, { out: 0.08, parent: g });
-  c0.scale.set(1.55, 1.35, 1.55);
-
-  const c1 = mk(SPH, CANOPY_COLORS[1], 0.85, 2.8, 0.45, { out: 0.07, parent: g });
-  c1.scale.set(1.05, 0.95, 1.05);
-
-  const c2 = mk(SPH, CANOPY_COLORS[2], -0.75, 2.95, -0.4, { out: 0.07, parent: g });
-  c2.scale.set(1.0, 0.9, 1.0);
+  const mats = getSharedLeafMaterials();
+  mk(CANOPY_LOWER_GEO, mats.lower, 0, 0, 0, { out: 0.06, parent: g });
+  mk(CANOPY_UPPER_GEO, mats.upper, 0, 0, 0, { out: 0.05, parent: g });
 
   (parent || scene).add(g);
   circC(x, z, 0.36 * scale);

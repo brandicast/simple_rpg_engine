@@ -11,7 +11,7 @@
 | `<pack>/quests/*.json` | 存放目前啟用遊戲資料包的純 JSON 任務包陣列（亦相容 `.js`），由 Vite `virtual:game-pack-quests` 經 [src/world/quests/index.js](../../src/world/quests/index.js) 載入並以 `defineQuest()` 註冊 |
 | `tools/studio/` / `tools/quest-editor/` | 整合內容製作工坊（`npm run tools`）與獨立任務編輯器（`npm run tool:quests`），於網頁介面挑選 NPC／生活圈／室內房間與樓層、設定前置任務與完成後 NPC 移動，並直接寫回 `<pack>/quests/*.json` |
 | [src/systems/quests.js](../../src/systems/quests.js) | 任務狀態機與持久化引擎（`localStorage` key：`<saveNamespace>.quests.v1`），負責解鎖、接取、目標進度追蹤、完成判定與訂閱通知 |
-| [src/systems/npc-director.js](../../src/systems/npc-director.js) | 訂閱任務狀態變化，管理 NPC 前置出現條件（`appearAfterQuests`，未完成前先隱藏、完成後現身）與任務完成後的 `onCompleteNpcMoves`（室外／室內樓層移動＋預設對話） |
+| [src/systems/npc-director.js](../../src/systems/npc-director.js) | 訂閱任務狀態變化，管理 NPC 出現條件（`appearAfterQuests`：指定任務全**完成**後現身；`appearOnQuestActive`：指定任務全**接取**後即現身且完成後維持顯示）與任務完成後的 `onCompleteNpcMoves`（室外／室內樓層移動＋預設對話） |
 | [src/ui/quest-panel.js](../../src/ui/quest-panel.js) | 右上角可收合任務面板（顯示進行中／已完成任務與可接數量提示）與頂部進度通知 Toast |
 | [src/systems/interact.js](../../src/systems/interact.js) / [src/world/npc-kit.js](../../src/world/npc-kit.js) | 自動上報 `talk_npc`、`finish_talk_npc`、`interact` 事件（與發佈 NPC `giverNpcId` 說完話後自動接取待接任務），並支援對話選項 `action: "quest:*"` 指令 |
 
@@ -27,6 +27,7 @@
     "category": "side",
     "description": "一段清楚的任務背景與指引說明。",
     "giverNpcId": "npc-park-guide",
+    "giverDialogNode": "spots1",
     "autoAccept": false,
     "prerequisites": [],
     "rewardLabel": "大安區散步紀念徽章",
@@ -56,7 +57,7 @@
 ]
 ```
 
-- **`autoAccept: false` 與 `giverNpcId`**：未接取任務不會直接劇透顯示在面板清單上，面板只提示可接數量；當玩家與 `giverNpcId` 對應的 NPC 結束對話後才會自動接取並展開顯示。
+- **`autoAccept: false` 與 `giverNpcId` / `giverDialogNode`**：未接取任務不會直接劇透顯示在面板清單上，面板只提示可接數量；當玩家與 `giverNpcId` 對應的 NPC 結束對話後才會自動接取並展開顯示。若進一步指定選填 `giverDialogNode`（對應 NPC `dialog.nodes` 的節點鍵名），則必須在該次對話中走過並看畢該節點後關閉對話框才觸發接取。
 - **`onCompleteNpcMoves`**：支援任務完成後將多位 NPC 同時移動至室外（支援 GPS 經緯度換算或世界座標）或指定建築室內樓層（會自動橫向錯開站位），並可選擇套用任務完成後的預設對話。
 
 ---
@@ -65,7 +66,7 @@
 
 | `type` | 必要欄位 | 觸發條件 |
 | --- | --- | --- |
-| `talk_npc` | `npcId` | 與指定 `id` 的 NPC 觸發對話 |
+| `talk_npc` | `npcId`, `dialogNode`（選填） | 未填 `dialogNode` 時於觸發對話當下完成；若有填 `dialogNode`，須於對話走過並看畢該節點後關閉對話框才結算完成 |
 | `talk_npc_any` | `npcIds: [...]` | 與陣列中任一位 NPC 觸發對話 |
 | `visit_zone` | `zoneId` | 主角移動至指定生活圈（如 `taipei-station`、`nccu`、`tunghai`） |
 | `visit_zone_any` | `zoneIds: [...]` | 主角移動至陣列中任一生活圈 |

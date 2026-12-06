@@ -136,6 +136,7 @@
                   <option value="cow">cow（乳牛）</option>
                   <option value="horse">horse（馬）</option>
                   <option value="pig">pig（小豬）</option>
+                  <option value="panda">panda（熊貓）</option>
                   <option value="robot">robot（機器人）</option>
                   <option value="plush">plush（布偶）</option>
                 </select>
@@ -161,7 +162,8 @@
             </div>
             <label class="field"><span>外觀文字描述（髮型／配色／服飾／配件皆由此自動生成）</span><textarea id="n-desc" rows="2">短髮男子，戴白色廚師帽、穿米白襯衫與橘棕色圍裙的親切麵包師傅。</textarea></label>
             <label class="field"><span>開場對話問候語 (greeting)</span><textarea id="n-greeting" rows="2">剛出爐的牛奶吐司香氣最棒了，想先逛逛民輝公園嗎？</textarea></label>
-            <div class="field"><span>出現前置任務（選填・複選，全完成後此 NPC 才出現）</span><div id="n-appear-quests" style="display:flex;flex-wrap:wrap;gap:6px;padding:6px;border:1px solid #c9b79c;border-radius:8px;background:#fbf7ee"></div></div>
+            <div class="field"><span>出現前置任務・完成後出現（選填・複選，全完成後此 NPC 才出現）</span><div id="n-appear-quests" style="display:flex;flex-wrap:wrap;gap:6px;padding:6px;border:1px solid #c9b79c;border-radius:8px;background:#fbf7ee"></div></div>
+            <div class="field"><span>接取任務後即出現（選填・複選，接取後即出現且完成後仍維持顯示）</span><div id="n-appear-active-quests" style="display:flex;flex-wrap:wrap;gap:6px;padding:6px;border:1px solid #c9b79c;border-radius:8px;background:#fbf7ee"></div></div>
             <label class="field"><span>上傳 NPC 參考照</span><input id="n-photos" type="file" accept="image/*" multiple /></label>
             <div class="actions-bar">
               <button id="btn-save-npc" type="button" class="btn btn-accent">儲存 info.json 至收件匣</button>

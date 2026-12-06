@@ -1,6 +1,6 @@
 # `simple_rpg_engine`
 
-**`simple_rpg_engine`** 是一個「**主程式引擎、遊戲資料包與獨立內容工具完全分離**」的 3D 實景探索 RPG 引擎（Three.js + Vite），全面採 **吉卜力三種視覺風格**（手繪水彩預設、四階色塊、油畫厚塗），並內建 **台北、台中、高雄與屏東共 12 大實景生活圈**。
+**`simple_rpg_engine`** 是一個「**主程式引擎、遊戲資料包與獨立內容工具完全分離**」的 3D 實景探索 RPG 引擎（Three.js + Vite），支援 **新海誠晴空動畫（預設 `shinkai`）** 與 **吉卜力三種視覺風格**（手繪水彩、四階色塊、油畫厚塗）即時切換，並內建 **台北、台中、高雄與屏東共 12 大實景生活圈**。
 
 ---
 
@@ -8,7 +8,7 @@
 
 | 層級 | 位置 | 職責 | 能否獨立運行 |
 | --- | --- | --- | --- |
-| **1. 主程式引擎** | [`src/`](./src/README.md) | 3D 渲染引擎、吉卜力三風格、台灣 12 區實景底圖與 24 座公共地標、任務引擎、室內多樓層與預設參考模型（`default-hero`、`sample-pavilion`） | ✅ `npm run dev:engine`／`build:engine`（不需資料包即可跑） |
+| **1. 主程式引擎** | [`src/`](./src/README.md) | 3D 渲染引擎、新海誠晴空＋吉卜力三風格、台灣 12 區實景底圖與 24 座公共地標、任務引擎、室內多樓層與預設參考模型（`default-hero`、`sample-pavilion`） | ✅ `npm run dev:engine`／`build:engine`（不需資料包即可跑） |
 | **2. 遊戲資料包** | [`game-packs/`](./game-packs/README.md) | 單款遊戲的所有專屬內容：`game.json`（名稱／預設主角／起點／主角的家）、`quests/*.json`、`npcs/`、`objects/`、`player-models/`、`photos-inbox/`、`data/*.csv` | 🔌 透過 `active-pack.json` 或 `GAME_PACK` 掛載切換不同遊戲 |
 | **3. 內容製作工坊** | [`tools/`](./tools/README.md) | 獨立本機工具（埠 `5180`），提供資料包管理／建立、NPC CSV 與 GPS 批次匯入、任務編輯器與 3D 建模工作台，產出直接寫入資料包 | ✅ `npm run tools`（完全不打包進遊戲 `dist/`） |
 
@@ -61,7 +61,7 @@ npm run tools
 |  | `game-packs/<pack-id>/README.md` | 各遊戲資料包獨立內容盤點（本機私有或外部掛載資料包各自維護） |
 | **獨立工具與建模** | [tools/README.md](./tools/README.md) | 整合工坊（`5180`）＋三大獨立工具架構與 `tool-utils.mjs` 安全邊界 |
 |  | [tools/docs/PHOTO_WORKFLOW.md](./tools/docs/PHOTO_WORKFLOW.md) | 靠照片建模 AI 協作閉環（主角／場景／物件／NPC） |
-|  | [tools/docs/CONTENT_SPECS.md](./tools/docs/CONTENT_SPECS.md) | 建築 `info.json`、無樓梯選層、NPC 外觀自動解析、`appearAfterQuests` 與 GPS CSV 規格 |
+|  | [tools/docs/CONTENT_SPECS.md](./tools/docs/CONTENT_SPECS.md) | 建築 `info.json`、無樓梯選層、NPC 外觀自動解析、`appearAfterQuests`、GPS CSV 規格與 **sync-inbox／工坊 CSV 防踩坑守則** |
 | **規範與玩家手冊** | [AGENTS.md](./AGENTS.md) | AI 協作開發硬規則與驗收命令 |
 |  | [docs/player/USAGE.md](./docs/player/USAGE.md) | 玩家操作（鍵鼠／觸控偽全螢幕）、12 大生活圈、大眾運輸與吉卜力三風格體驗 |
 |  | [docs/architecture/TECHNICAL_DETAILS.md](./docs/architecture/TECHNICAL_DETAILS.md) | 渲染著色器、`WeakMap` 防護、後處理、12 區 Lazy Chunk 與安全邊界 |
@@ -83,6 +83,7 @@ npm run tools
 - `npm run game-pack -- list|use|create`：列出、切換或建立新的遊戲資料包
 - `npm run check`：驗證共享引擎與目前啟用資料包的全部物件、NPC、主角模型、任務與 `game.json`（0 違規）
 - `npm run sync-inbox` / `npm run batch-npcs`：同步目前資料包照片收件匣與批次匯入 NPC
+  > ⚠️ **防踩坑提醒**：`info.json`（`sync-inbox`）、工坊 `data/*.csv`（`batch-npcs`）與手寫 `index.js` 請勿混改來源與產出檔；若要手動精雕自動產生的 `index.js`，**務必刪除首行 `// @generated-by-...`**；重要任務 NPC 建議放在 `info.json` 並給固定 `id`；`npm run dev` 改檔即時生效，僅正式打包 `dist/` 時才需重跑 `npm run build`。詳見 [CONTENT_SPECS.md 四、防踩坑守則](./tools/docs/CONTENT_SPECS.md#四同步工坊-csv-與手動修改-indexjs-防踩坑守則)。
 - `npm run new-object` / `npm run new-npc` / `npm run new-player`：快速建立資料包模組模板（加 `--engine` 建於共享引擎目錄）
 - `npm run fetch-zones`：更新 OSM 分區圖資與便利商店
 - `npm run bump-version -- <tag> "<摘要>"`：遞增當日版號並寫入 `src/core/version.js`

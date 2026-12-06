@@ -5,10 +5,20 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { scene } from '../../core/engine.js';
 import { boxC, circC, polyC, withZoneCollision } from '../../core/collision.js';
-import { GRAD, basic, block, canvasTex, flat, plane, toon } from '../../render/kit.js';
+import {
+  ENV_LINE_OUT,
+  GRAD,
+  basic,
+  block,
+  canvasTex,
+  flat,
+  plane,
+  toon,
+  toonMapped,
+} from '../../render/kit.js';
 import { nameSign, toonTree } from '../building-kit.js';
 import { buildZoneConvenienceStores } from './convenience-stores.js';
-import { getZoneOuterBoundarySegments } from './data/zones-manifest.js';
+import { ZONES_MANIFEST, getZoneOuterBoundarySegments } from './data/zones-manifest.js';
 import {
   DAAN_MAJOR_INTERSECTIONS,
   addCrosswalk,
@@ -19,8 +29,17 @@ import {
   createRoadMaterials,
   createYellowBoxMaterial,
 } from './street-furniture.js';
+import { buildTaiwanZoneDetails } from './taiwan-street-details.js';
 
-const ALWAYS_SKIP_OSM_IDS = new Set([772602547, 1509745616, 1540952393]);
+const ALWAYS_SKIP_OSM_IDS = new Set([
+  772602547,
+  1509745616,
+  1540952393,
+  1435816507,
+  1435816519,
+  890753107,
+  1381294164,
+]);
 
 let sharedRoadMats = null;
 function getSharedRoadMaterials() {
@@ -31,33 +50,145 @@ function getSharedRoadMaterials() {
 let sharedFacadeMats = null;
 function getSharedFacadePalette(category) {
   if (!sharedFacadeMats) {
-    const makeWindowTex = (wallTone, winFill, sillFill) =>
+    const makeResidentialTex = () =>
       canvasTex(
-        128,
-        128,
+        512,
+        512,
         (ctx, w, h) => {
-          ctx.fillStyle = wallTone;
+          ctx.fillStyle = '#ffffff';
           ctx.fillRect(0, 0, w, h);
-          // 水平樓層線條
-          ctx.fillStyle = 'rgba(42, 44, 74, 0.14)';
-          ctx.fillRect(0, h - 8, w, 6);
-          // 兩扇齊整賽璐珞窗格與窗台
-          for (const wx of [14, 72]) {
-            ctx.fillStyle = winFill;
-            ctx.fillRect(wx, 18, 42, 68);
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
-            ctx.fillRect(wx + 4, 22, 14, 58);
-            ctx.fillStyle = sillFill;
-            ctx.fillRect(wx - 2, 86, 46, 7);
+
+          // 台灣常見二丁掛長條磁磚格紋
+          ctx.fillStyle = 'rgba(54, 66, 92, 0.065)';
+          for (let y = 0; y < h; y += 16) {
+            ctx.fillRect(0, y, w, 2);
+          }
+          for (let row = 0; row < h / 16; row++) {
+            const xOff = (row % 2) * 24;
+            for (let x = xOff; x < w; x += 48) {
+              ctx.fillRect(x, row * 16, 2, 16);
+            }
+          }
+
+          // 水平樓層線條＋微弱冷色層間陰影
+          ctx.fillStyle = 'rgba(42, 62, 102, 0.14)';
+          ctx.fillRect(0, h - 18, w, 12);
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.30)';
+          ctx.fillRect(0, 0, w, 6);
+
+          // 兩組深凹窗框、亮藍天空反光玻璃與細微雨水漬
+          for (const wx of [44, 288]) {
+            ctx.fillStyle = 'rgba(38, 56, 88, 0.14)';
+            ctx.fillRect(wx - 8, 58, 196, 294);
+
+            ctx.fillStyle = '#d9dee6';
+            ctx.fillRect(wx - 4, 54, 188, 282);
+
+            ctx.fillStyle = '#2d4466';
+            ctx.fillRect(wx, 60, 180, 270);
+
+            // 玻璃分格與新海誠風格斜向天光反光帶
+            ctx.fillStyle = '#538ec4';
+            ctx.fillRect(wx + 8, 68, 76, 254);
+            ctx.fillRect(wx + 96, 68, 76, 254);
+
+            ctx.fillStyle = 'rgba(205, 238, 255, 0.42)';
+            ctx.beginPath();
+            ctx.moveTo(wx + 12, 72);
+            ctx.lineTo(wx + 66, 72);
+            ctx.lineTo(wx + 24, 260);
+            ctx.lineTo(wx + 12, 260);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.moveTo(wx + 100, 72);
+            ctx.lineTo(wx + 150, 72);
+            ctx.lineTo(wx + 114, 240);
+            ctx.lineTo(wx + 100, 240);
+            ctx.closePath();
+            ctx.fill();
+
+            // 上氣窗橫條與中梃
+            ctx.fillStyle = '#e8edf5';
+            ctx.fillRect(wx, 126, 180, 7);
+            ctx.fillRect(wx + 87, 60, 6, 270);
+
+            // 凸窗台＋下方冷藍陰影
+            ctx.fillStyle = '#cfd5df';
+            ctx.fillRect(wx - 10, 332, 200, 18);
+            ctx.fillStyle = 'rgba(42, 66, 112, 0.22)';
+            ctx.fillRect(wx - 6, 350, 192, 14);
+            ctx.fillStyle = 'rgba(54, 72, 108, 0.08)';
+            ctx.fillRect(wx - 4, 364, 12, 76);
+            ctx.fillRect(wx + 172, 364, 12, 76);
+          }
+        },
+        [0.32, 0.32]
+      );
+
+    const makeCommercialTex = () =>
+      canvasTex(
+        512,
+        512,
+        (ctx, w, h) => {
+          ctx.fillStyle = '#e8eff7';
+          ctx.fillRect(0, 0, w, h);
+          ctx.fillStyle = '#536885';
+          ctx.fillRect(0, 0, w, 46);
+          ctx.fillRect(0, h - 54, w, 54);
+
+          // 玻璃帷幕四格連窗＋斜向日光反射
+          for (let i = 0; i < 4; i++) {
+            const gx = 16 + i * 124;
+            ctx.fillStyle = '#335c85';
+            ctx.fillRect(gx, 52, 108, h - 114);
+            ctx.fillStyle = i % 2 === 0 ? '#5ea2d6' : '#4a89bd';
+            ctx.fillRect(gx + 4, 58, 100, h - 126);
+            ctx.fillStyle = 'rgba(220, 244, 255, 0.36)';
+            ctx.fillRect(gx + 10, 64, 34, h - 144);
+          }
+          ctx.fillStyle = 'rgba(255, 236, 178, 0.22)';
+          ctx.fillRect(144, 240, 100, 96);
+        },
+        [0.32, 0.32]
+      );
+
+    const makeSchoolTex = () =>
+      canvasTex(
+        512,
+        512,
+        (ctx, w, h) => {
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, w, h);
+          ctx.fillStyle = 'rgba(92, 74, 54, 0.08)';
+          for (let y = 0; y < h; y += 24) {
+            ctx.fillRect(0, y, w, 3);
+          }
+          ctx.fillStyle = 'rgba(46, 66, 98, 0.14)';
+          ctx.fillRect(0, h - 22, w, 16);
+
+          for (const wx of [34, 268]) {
+            ctx.fillStyle = '#e3e8ee';
+            ctx.fillRect(wx - 4, 72, 214, 248);
+            ctx.fillStyle = '#407068';
+            ctx.fillRect(wx, 78, 206, 234);
+            ctx.fillStyle = '#6da69e';
+            ctx.fillRect(wx + 6, 84, 92, 222);
+            ctx.fillRect(wx + 108, 84, 92, 222);
+            ctx.fillStyle = 'rgba(225, 248, 255, 0.32)';
+            ctx.fillRect(wx + 12, 90, 28, 180);
+            ctx.fillStyle = '#c4baa8';
+            ctx.fillRect(wx - 8, 314, 222, 16);
           }
         },
         [0.32, 0.32]
       );
 
     sharedFacadeMats = {
-      residential: makeWindowTex('#ffffff', '#6388a6', '#bfb7a6'),
-      commercial: makeWindowTex('#ffffff', '#4b7fa8', '#68768c'),
-      school: makeWindowTex('#ffffff', '#5e9678', '#bfa98a'),
+      residential: makeResidentialTex(),
+      commercial: makeCommercialTex(),
+      school: makeSchoolTex(),
     };
   }
   if (category === 'commercial' || category === 'station' || category === 'shop') {
@@ -118,9 +249,9 @@ function getTerrainMaterials() {
       },
       [1, 1]
     );
-    sharedWaterMat = new THREE.MeshToonMaterial({ map: waterTex, gradientMap: GRAD });
-    sharedBankMat = new THREE.MeshToonMaterial({ map: bankTex, gradientMap: GRAD });
-    sharedBridgeDeckMat = new THREE.MeshToonMaterial({ map: bridgeTex, gradientMap: GRAD });
+    sharedWaterMat = toonMapped(waterTex, { roadSheen: true });
+    sharedBankMat = toonMapped(bankTex);
+    sharedBridgeDeckMat = toonMapped(bridgeTex);
   }
   return { waterMat: sharedWaterMat, bankMat: sharedBankMat, bridgeDeckMat: sharedBridgeDeckMat };
 }
@@ -186,32 +317,54 @@ function buildStreetSign(text, x, z, color, parent, disposables) {
  */
 function addIntersectionDetails(roads, parent, disposables, zoneId) {
   const nodeMap = new Map();
-  const addArm = (x, z, ux, uz, width, segLen) => {
+  const addArm = (x, z, ux, uz, width, armLen) => {
     const key = `${Math.round(x / 3) * 3},${Math.round(z / 3) * 3}`;
     let entry = nodeMap.get(key);
     if (!entry) {
       entry = { x, z, arms: [] };
       nodeMap.set(key, entry);
     }
-    const duplicateAngle = entry.arms.some((a) => a.ux * ux + a.uz * uz > 0.88);
+    const duplicateAngle = entry.arms.find((a) => a.ux * ux + a.uz * uz > 0.94);
     if (!duplicateAngle) {
-      entry.arms.push({ ux, uz, width, segLen });
+      entry.arms.push({ ux, uz, width, segLen: armLen });
+    } else {
+      duplicateAngle.width = Math.max(duplicateAngle.width, width);
+      duplicateAngle.segLen = Math.max(duplicateAngle.segLen, armLen);
     }
   };
 
+  const walkArm = (pts, startIdx, dir) => {
+    const origin = pts[startIdx];
+    let dist = 0;
+    let target = origin;
+    for (let i = startIdx; dir > 0 ? i < pts.length - 1 : i > 0; i += dir) {
+      const a = pts[i];
+      const b = pts[i + dir];
+      dist += Math.hypot(b[0] - a[0], b[1] - a[1]);
+      target = b;
+      if (dist >= 14) break;
+    }
+    const dx = target[0] - origin[0];
+    const dz = target[1] - origin[1];
+    const chord = Math.hypot(dx, dz);
+    if (chord < 3 || dist < 6) return null;
+    return { ux: dx / chord, uz: dz / chord, len: dist };
+  };
+
   for (const road of roads) {
-    if (road.isBridge || road.width < 8.5) continue;
-    for (let i = 0; i < road.points.length - 1; i++) {
-      const a = road.points[i];
-      const b = road.points[i + 1];
-      const dx = b[0] - a[0];
-      const dz = b[1] - a[1];
-      const len = Math.hypot(dx, dz);
-      if (len < 10) continue;
-      const ux = dx / len;
-      const uz = dz / len;
-      addArm(a[0], a[1], ux, uz, road.width, len);
-      addArm(b[0], b[1], -ux, -uz, road.width, len);
+    if (road.isBridge || road.width < 5.5) continue;
+    const pts = road.points || [];
+    if (pts.length < 2) continue;
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      if (i < pts.length - 1) {
+        const arm = walkArm(pts, i, 1);
+        if (arm) addArm(p[0], p[1], arm.ux, arm.uz, road.width, arm.len);
+      }
+      if (i > 0) {
+        const arm = walkArm(pts, i, -1);
+        if (arm) addArm(p[0], p[1], arm.ux, arm.uz, road.width, arm.len);
+      }
     }
   }
 
@@ -225,11 +378,12 @@ function addIntersectionDetails(roads, parent, disposables, zoneId) {
   const placedNodes = [];
   for (const node of nodeMap.values()) {
     if (node.arms.length < 3) continue;
-    if (placedNodes.some((p) => Math.hypot(node.x - p.x, node.z - p.z) < 24)) {
+    const maxW = Math.max(...node.arms.map((a) => a.width));
+    if (maxW < 8.5) continue;
+    if (placedNodes.some((p) => Math.hypot(node.x - p.x, node.z - p.z) < 22)) {
       continue;
     }
 
-    const maxW = Math.max(...node.arms.map((a) => a.width));
     const padSize = Math.min(Math.max(maxW * 1.15, 11.5), 18);
     placedNodes.push({ x: node.x, z: node.z, radius: padSize * 0.55 });
 
@@ -252,7 +406,7 @@ function addIntersectionDetails(roads, parent, disposables, zoneId) {
     if (nearDaanMajor) continue;
 
     for (const arm of node.arms.slice(0, 4)) {
-      if (arm.segLen < 12) continue;
+      if (arm.width < 5.5 || arm.segLen < 8) continue;
       const setback = Math.min(Math.max(arm.width * 0.65, 6.2), 11.2);
       const cx = node.x + arm.ux * setback;
       const cz = node.z + arm.uz * setback;
@@ -475,13 +629,15 @@ export function buildZoneGroup(zoneData, { replacedOsmIds = new Set(), targetSce
   const [minX, maxX, minZ, maxZ] = zoneData.bbox;
   const cx = (minX + maxX) / 2;
   const cz = (minZ + maxZ) / 2;
-  const spanW = maxX - minX + 24;
-  const spanD = maxZ - minZ + 24;
+  const spanW = maxX - minX;
+  const spanD = maxZ - minZ;
 
   withZoneCollision(zoneId, () => {
-    // 1. 區域外圍草地襯底（非大安區時提供陸地草坪底襯）與街廓底板
+    // 1. 區域外圍草地襯底（非大安區時提供陸地草坪底襯，依索引分層避免交界 Z-fighting）與精準對齊 bbox 的街廓底板
     if (zoneId !== 'daan') {
-      const grassBase = flat(spanW + 260, spanD + 260, '#8ec865', cx, -0.05, cz, group);
+      const zoneIdx = Math.max(0, ZONES_MANIFEST.findIndex((z) => z.id === zoneId));
+      const grassY = -0.055 - zoneIdx * 0.002;
+      const grassBase = flat(spanW + 284, spanD + 284, '#8ec865', cx, grassY, cz, group);
       disposables.geometries.push(grassBase.geometry);
     }
     const streetBase = flat(spanW, spanD, '#dcd6ca', cx, -0.02, cz, group);
@@ -538,7 +694,7 @@ export function buildZoneGroup(zoneData, { replacedOsmIds = new Set(), targetSce
       [tertiarySegs, 0.014, roadMats.tertiary, 12],
       [alleySegs, 0.012, roadMats.alley, 8],
       [footSegs, 0.018, roadMats.sidewalk, 4],
-      [bridgeSegs, 0.14, bridgeDeckMat, 5],
+      [bridgeSegs, 0.024, bridgeDeckMat, 5],
     ]) {
       const m = buildTexturedRibbonMesh(segs, y, mat, { tileLength: tileLen });
       if (m) {
@@ -697,11 +853,7 @@ export function buildZoneGroup(zoneData, { replacedOsmIds = new Set(), targetSce
       const merged = mergeGeometries(geos, false);
       for (const g of geos) g.dispose();
       if (!merged) continue;
-      const mat = new THREE.MeshToonMaterial({
-        color,
-        map: getSharedFacadePalette(texGroup),
-        gradientMap: GRAD,
-      });
+      const mat = toonMapped(getSharedFacadePalette(texGroup), { color });
       const mesh = new THREE.Mesh(merged, mat);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
@@ -728,10 +880,9 @@ export function buildZoneGroup(zoneData, { replacedOsmIds = new Set(), targetSce
       if (fullBuildings) {
         const edges = new THREE.EdgesGeometry(fullBuildings, 28);
         fullBuildings.dispose();
-        const line = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: '#2a2c4a' }));
+        const line = new THREE.LineSegments(edges, ENV_LINE_OUT);
         group.add(line);
         disposables.geometries.push(edges);
-        disposables.materials.push(line.material);
       }
     }
 
@@ -763,6 +914,17 @@ export function buildZoneGroup(zoneData, { replacedOsmIds = new Set(), targetSce
       group,
       disposables
     );
+
+    // 7.5 台灣街景微細節（遮雨棚、鐵窗、冷氣、水塔、電線桿與懸垂電線）
+    buildTaiwanZoneDetails({
+      zoneId,
+      roads: zoneData.roads || [],
+      buildings: zoneData.buildings || [],
+      replacedOsmIds,
+      intersections,
+      parent: group,
+      disposables,
+    });
 
     // 8. 未開放／未建模區外圍警戒護欄與界樁（相鄰已建模分區自動留空互通）
     buildZoneBoundaryBarriers(zoneId, group, disposables);

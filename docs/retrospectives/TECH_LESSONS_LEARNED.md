@@ -81,7 +81,7 @@
 1. **單一替換機制（`replacesOsmIds`）**：手工建模地標（`src/world/objects/<id>/`）宣告 `replacesOsmIds`，載入分區時自動隱藏對應 OSM 灰盒並依實景旋轉角度對齊。
 2. **動態樓高估算**：依 OSM 樓層資料估算樓高（`floors * 3.1m`）並自動調整建築量體，取代寫死高度。
 3. **只建現實存在且座標校正過的交通節點**：公車站／捷運站僅限當區真實接駁點並與建築 collider 做淨空檢查；分區 `zones-manifest.js` 的經緯度投影（`projection`）與 `boundary` 先對照實景與 OSM 範圍再補齊街道家具（`0.08m` 凸起人行道、綠底標線、斑馬線）。
-4. **記憶體邊界守門**：維持 `MAX_LOADED_ZONES = 2` 的 lazy chunk 策略，玩家離開分區即執行 `dispose()`，防止行動裝置記憶體爆量。
+4. **記憶體邊界守門**：維持 `MAX_LOADED_ZONES = 4` 的 lazy chunk 策略並保護玩家所在分區不被互踢，離開遠離分區即執行 `dispose()`，防止行動裝置記憶體爆量與交界閃現。
 
 ---
 

@@ -98,8 +98,9 @@
       <section id="module-npcs" class="module-panel active">
         <div class="subtabs-bar">
           <div class="subtabs">
-            <button type="button" class="subtab-btn active" data-npc-tab="single">➕ 單一新增 NPC（回寫 tools/data/*.csv）</button>
+            <button type="button" class="subtab-btn active" data-npc-tab="single">➕ 單一新增 NPC（回寫 data/*.csv）</button>
             <button type="button" class="subtab-btn" data-npc-tab="batch">📦 批次匯入 NPC（photos-inbox/npcs/batch/）</button>
+            <button type="button" class="subtab-btn" data-npc-tab="story">💬 劇情／多輪對話 NPC（info.json）</button>
           </div>
           <div class="row-actions">
             <label class="chk-inline"><input id="npc-chk-force" type="checkbox" /> 強制覆寫 (--force)</label>
@@ -107,18 +108,18 @@
           </div>
         </div>
 
-        <!-- NPC 子分頁 1：單一新增並寫回 tools/data CSV -->
+        <!-- NPC 子分頁 1：單一新增並寫回資料包 data/*.csv -->
         <div id="npc-pane-single" class="subtab-panel active">
           <div class="layout-2col">
             <section class="card">
               <div class="card-head">
-                <strong>單一 NPC 表單 ➔ 回寫 <code>tools/data/*.csv</code></strong>
+                <strong>單一 NPC 表單 ➔ 回寫資料包 <code>data/*.csv</code></strong>
                 <span id="single-edit-badge" class="pill" style="display: none">編輯既有列</span>
               </div>
 
               <div class="grid-2">
                 <label class="field">
-                  <span>選擇既有 CSV 檔案（<code>tools/data/</code>）</span>
+                  <span>選擇既有 CSV 檔案（資料包 <code>data/</code>）</span>
                   <select id="s-csv-select"></select>
                 </label>
                 <label class="field">
@@ -177,6 +178,7 @@
                     <option value="cow">cow（乳牛）</option>
                     <option value="horse">horse（馬）</option>
                     <option value="pig">pig（小豬）</option>
+                    <option value="panda">panda（熊貓）</option>
                     <option value="robot">robot（機器人）</option>
                     <option value="plush">plush（布偶）</option>
                   </select>
@@ -211,14 +213,19 @@
               </label>
 
               <div class="field">
-                <span>出現前置任務（選填・複選，全完成後此 NPC 才出現；留空代表開局即出現）</span>
+                <span>出現前置任務・完成後出現（選填・複選，全完成後此 NPC 才出現；留空代表開局即出現）</span>
                 <div id="s-appear-quests" class="chip-grid"></div>
+              </div>
+
+              <div class="field">
+                <span>接取任務後即出現（選填・複選，接取後即出現且完成後仍維持顯示）</span>
+                <div id="s-appear-active-quests" class="chip-grid"></div>
               </div>
 
               <div class="actions-bar">
                 <button id="btn-s-cancel-edit" type="button" class="btn" style="display: none">取消編輯</button>
                 <button id="btn-s-reset" type="button" class="btn">清空欄位</button>
-                <button id="btn-s-save" type="button" class="btn btn-accent">➕ 寫回 tools/data CSV</button>
+                <button id="btn-s-save" type="button" class="btn btn-accent">➕ 寫回 data/*.csv</button>
                 <button id="btn-s-save-sync" type="button" class="btn btn-primary">💾 寫回 CSV 並匯入遊戲</button>
               </div>
             </section>
@@ -226,7 +233,7 @@
             <section class="card">
               <div class="card-head">
                 <div>
-                  <strong id="s-table-title">tools/data/daan.csv 內容預覽</strong>
+                  <strong id="s-table-title">data/daan.csv 內容預覽</strong>
                   <span id="s-row-count" class="pill">0 筆</span>
                 </div>
                 <div class="row-actions">
@@ -323,6 +330,233 @@
             </section>
           </div>
         </div>
+
+        <!-- NPC 子分頁 3：劇情／多輪對話 NPC（photos-inbox/npcs/**/info.json） -->
+        <div id="npc-pane-story" class="subtab-panel">
+          <div class="layout-quest">
+            <aside class="sidebar">
+              <section class="card">
+                <div class="card-head">
+                  <strong>收件匣資料夾（<code>photos-inbox/npcs/</code>）</strong>
+                </div>
+                <div class="row-actions">
+                  <button id="btn-sn-refresh" type="button" class="btn btn-sm">重新掃描</button>
+                  <button id="btn-sn-new-folder" type="button" class="btn btn-sm btn-accent">+ 新建資料夾</button>
+                  <button id="btn-sn-del-folder" type="button" class="btn btn-sm btn-danger">刪除資料夾</button>
+                </div>
+                <div id="sn-folder-list" class="list-box"></div>
+              </section>
+
+              <section class="card list-card">
+                <div class="card-head">
+                  <strong>資料夾內 NPC 清單</strong>
+                  <span id="sn-npc-count" class="pill">0 位</span>
+                </div>
+                <div class="row-actions">
+                  <button id="btn-sn-add-npc" type="button" class="btn btn-sm btn-accent">+ 新增 NPC</button>
+                  <button id="btn-sn-dup-npc" type="button" class="btn btn-sm">複製</button>
+                  <button id="btn-sn-remove-npc" type="button" class="btn btn-sm btn-danger">移除</button>
+                </div>
+                <div id="sn-npc-list" class="quest-list"></div>
+              </section>
+            </aside>
+
+            <section class="card">
+              <div class="card-head">
+                <strong>劇情／多輪對話 NPC 編輯器（<code>info.json</code>）</strong>
+                <div class="row-actions">
+                  <button id="btn-sn-save" type="button" class="btn btn-accent">儲存 info.json（不同步）</button>
+                  <button id="btn-sn-save-sync" type="button" class="btn btn-primary">💾 儲存並同步至遊戲（sync-inbox + check）</button>
+                </div>
+              </div>
+
+              <div class="grid-3">
+                <label class="field">
+                  <span>收件匣資料夾路徑（1~2 層，例：木柵 或 daan/cafe）</span>
+                  <input id="sn-folder" type="text" placeholder="例：木柵" />
+                </label>
+                <label class="field">
+                  <span>NPC ID（小寫英文＋連字號，留空自動生成）</span>
+                  <input id="sn-id" type="text" placeholder="例：npc-mu" />
+                </label>
+                <label class="field">
+                  <span>顯示名稱 *</span>
+                  <input id="sn-name" type="text" placeholder="例：小木" />
+                </label>
+              </div>
+
+              <div class="grid-3">
+                <label class="field">
+                  <span>所屬分區 (district)</span>
+                  <select id="sn-district"></select>
+                </label>
+                <label class="field">
+                  <span>站立位置類型</span>
+                  <select id="sn-loc-type">
+                    <option value="outdoor">室外地點（outdoor・GPS / 世界座標）</option>
+                    <option value="indoor">室內樓層（indoor・roomId + floor）</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>面向 (facing)</span>
+                  <select id="sn-facing">
+                    <option value="s">s（南 +Z）</option>
+                    <option value="n">n（北 -Z）</option>
+                    <option value="e">e（東 +X）</option>
+                    <option value="w">w（西 -X）</option>
+                  </select>
+                </label>
+              </div>
+
+              <div id="sn-loc-outdoor" class="obj-card">
+                <div class="grid-3">
+                  <label class="field">
+                    <span>GPS 快貼（緯度, 經度）</span>
+                    <input id="sn-gps-paste" type="text" placeholder="貼上 25.04022, 121.53386" />
+                  </label>
+                  <label class="field">
+                    <span>緯度 (lat)</span>
+                    <input id="sn-lat" type="text" placeholder="25.0402296" />
+                  </label>
+                  <label class="field">
+                    <span>經度 (lon)</span>
+                    <input id="sn-lon" type="text" placeholder="121.5338644" />
+                  </label>
+                </div>
+                <div class="grid-2" style="margin-top: 6px">
+                  <label class="field">
+                    <span>世界座標 X, Z（若留空則依 lat/lon 自動投影）</span>
+                    <input id="sn-coords" type="text" placeholder="例：-170, -103" />
+                  </label>
+                  <div class="actions-bar" style="align-self: end; justify-content: flex-start">
+                    <button id="btn-sn-gps-convert" type="button" class="btn">GPS 轉世界座標 X, Z</button>
+                  </div>
+                </div>
+              </div>
+
+              <div id="sn-loc-indoor" class="obj-card" style="display: none">
+                <div class="grid-3">
+                  <label class="field">
+                    <span>目標建築室內 (roomId)</span>
+                    <select id="sn-room"></select>
+                  </label>
+                  <label class="field">
+                    <span>目標樓層 (floor)</span>
+                    <select id="sn-floor"></select>
+                  </label>
+                  <label class="field">
+                    <span>室內局部座標 X, Z（房間中心為 0, 0）</span>
+                    <input id="sn-room-coords" type="text" value="0, 0" placeholder="-3.2, 0.2" />
+                  </label>
+                </div>
+              </div>
+
+              <div class="grid-2">
+                <label class="field">
+                  <span>地址／位置備註 (address，選填)</span>
+                  <input id="sn-address" type="text" placeholder="例：臺北市大安區濟南路三段巷口" />
+                </label>
+                <label class="field">
+                  <span>開發備註 (notes，選填)</span>
+                  <input id="sn-notes" type="text" placeholder="選填備註" />
+                </label>
+              </div>
+
+              <div class="section-head">
+                <strong>角色外觀與互動設定</strong>
+              </div>
+              <div class="grid-3">
+                <label class="field">
+                  <span>種類 (archetype)</span>
+                  <select id="sn-archetype">
+                    <option value="human">human（人形）</option>
+                    <option value="cyclist">cyclist（單車騎士）</option>
+                    <option value="cat">cat（貓）</option>
+                    <option value="dog">dog（狗）</option>
+                    <option value="cow">cow（乳牛）</option>
+                    <option value="horse">horse（馬）</option>
+                    <option value="pig">pig（小豬）</option>
+                    <option value="panda">panda（熊貓）</option>
+                    <option value="robot">robot（機器人）</option>
+                    <option value="plush">plush（布偶）</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>性別 (gender)</span>
+                  <select id="sn-gender">
+                    <option value="male">male（男）</option>
+                    <option value="female">female（女）</option>
+                    <option value="neutral">neutral（中性）</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>待機動作 (animation)</span>
+                  <select id="sn-anim">
+                    <option value="none">none（無動作 / 預設）</option>
+                    <option value="idle">idle（自然呼吸）</option>
+                    <option value="wave">wave（揮手）</option>
+                    <option value="nod">nod（點頭）</option>
+                    <option value="bounce">bounce（彈跳）</option>
+                    <option value="cheer">cheer（歡呼）</option>
+                    <option value="look">look（張望）</option>
+                    <option value="ride">ride（騎乘）</option>
+                  </select>
+                </label>
+              </div>
+
+              <label class="field">
+                <span>外觀自然語言描述（髮型／配色／服裝／配件由此自動解析）</span>
+                <textarea id="sn-desc" rows="2" placeholder="例：彎著腰的短髮老太太，帶眼鏡，髮色灰"></textarea>
+              </label>
+
+              <div class="grid-3">
+                <label class="check-box">
+                  <input id="sn-inter-on" type="checkbox" checked />
+                  <span>允許按 [E] 互動 (interaction.enabled)</span>
+                </label>
+                <label class="field">
+                  <span>互動提示按鈕文字 (interaction.label)</span>
+                  <input id="sn-inter-label" type="text" placeholder="例：和小木聊天" />
+                </label>
+                <label class="field">
+                  <span>備用簡短對話 (interaction.text，選填)</span>
+                  <input id="sn-inter-text" type="text" placeholder="無 dialog 時的備用內容" />
+                </label>
+              </div>
+
+              <div class="field">
+                <span>出現前置任務・完成後出現 (appearAfterQuests，留空開局即出現)</span>
+                <div id="sn-appear-quests" class="chip-grid"></div>
+              </div>
+
+              <div class="field">
+                <span>接取任務後即出現 (appearOnQuestActive，接取後即出現且完成後仍維持顯示)</span>
+                <div id="sn-appear-active-quests" class="chip-grid"></div>
+              </div>
+
+              <div class="grid-2">
+                <div class="field">
+                  <span>現有參考照片</span>
+                  <div id="sn-photos-list" class="chip-grid">目前尚無參考照片。</div>
+                </div>
+                <label class="field">
+                  <span>上傳新參考照（僅供建模參考，不進遊戲貼圖）</span>
+                  <input id="sn-photos" type="file" accept="image/*" multiple />
+                </label>
+              </div>
+
+              <div class="section-head">
+                <strong>多輪／單輪對話內容編輯（<code>dialog</code>）</strong>
+              </div>
+              <div id="sn-dialog-editor"></div>
+
+              <div class="log-box">
+                <strong>sync-inbox 與 check 執行日誌</strong>
+                <pre id="sn-cli-log">就緒。</pre>
+              </div>
+            </section>
+          </div>
+        </div>
       </section>
 
       <!-- ==================== 模組 2：任務編輯器 ==================== -->
@@ -384,6 +618,10 @@
                 <label class="field">
                   <span>發佈任務 NPC（選填）</span>
                   <select id="q-giver"></select>
+                </label>
+                <label class="field">
+                  <span>觸發接取對話節點（選填）</span>
+                  <select id="q-giver-node"></select>
                 </label>
                 <label class="field">
                   <span>完成獎勵說明</span>
@@ -552,6 +790,7 @@
                     <option value="cow">cow（乳牛）</option>
                     <option value="horse">horse（馬）</option>
                     <option value="pig">pig（小豬）</option>
+                    <option value="panda">panda（熊貓）</option>
                     <option value="robot">robot（機器人）</option>
                     <option value="plush">plush（布偶）</option>
                   </select>
@@ -578,8 +817,12 @@
               <label class="field"><span>外觀文字描述（髮型／配色／服飾／配件皆由此自動生成）</span><textarea id="mn-desc" rows="2">短髮男子，戴白色廚師帽、穿米白襯衫與橘棕色圍裙的親切麵包師傅。</textarea></label>
               <label class="field"><span>開場對話問候語 (greeting)</span><textarea id="mn-greeting" rows="2">剛出爐的牛奶吐司香氣最棒了，想先逛逛民輝公園嗎？</textarea></label>
               <div class="field">
-                <span>出現前置任務（選填・複選，全完成後此 NPC 才出現；留空開局即出現）</span>
+                <span>出現前置任務・完成後出現（選填・複選，全完成後此 NPC 才出現；留空開局即出現）</span>
                 <div id="mn-appear-quests" class="chip-grid"></div>
+              </div>
+              <div class="field">
+                <span>接取任務後即出現（選填・複選，接取後即出現且完成後仍維持顯示）</span>
+                <div id="mn-appear-active-quests" class="chip-grid"></div>
               </div>
               <label class="field"><span>上傳 NPC 參考照</span><input id="mn-photos" type="file" accept="image/*" multiple /></label>
               <div class="actions-bar">

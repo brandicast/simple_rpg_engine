@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveGamePack } from './lib/game-pack-config.mjs';
+import { extractNpcDialogNodesFromCode } from './lib/parse-npc-dialog-meta.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const rawArgs = process.argv.slice(2);
@@ -38,11 +39,22 @@ function checkModuleCode(scopeLabel, dir, { forbidSiblingImport = true } = {}) {
     }
 
     if (/\bTextureLoader\b/.test(code)) {
-      errors.push(`[${scopeLabel}/${file}] 禁止使用 TextureLoader，請改用 canvasTex()`);
+      const photoLoaderMatch = code.match(/TextureLoader[^;]*?(photos|photos-inbox)[^;]*\.(jpg|jpeg|png|webp|gif)/i)
+        || code.match(/\.load\(\s*['"`][^'"`]*(photos|photos-inbox)[^'"`]*['"`]/i);
+      if (photoLoaderMatch) {
+        errors.push(`[${scopeLabel}/${file}] 禁止使用 TextureLoader 載入 photos/ 或 photos-inbox/ 參考照片`);
+      }
     }
 
     if (/from\s+['"][^'"]*\.(jpg|jpeg|png|webp|gif)(\?[^'"]*)?['"]/i.test(code)) {
-      errors.push(`[${scopeLabel}/${file}] 禁止 import 圖片檔當作貼圖，照片只能放 photos/ 作為參考`);
+      const imports = code.match(/from\s+['"][^'"]*\.(jpg|jpeg|png|webp|gif)(\?[^'"]*)?['"]/gi) || [];
+      for (const imp of imports) {
+        const isAllowedTexDir = /['"][^'"]*(?:^|\/)(?:assets\/)?textures\/[^'"]+['"]/i.test(imp);
+        const isPhotoRef = /['"][^'"]*(?:photos|photos-inbox)\/[^'"]+['"]/i.test(imp);
+        if (isPhotoRef || !isAllowedTexDir) {
+          errors.push(`[${scopeLabel}/${file}] 禁止直接 import 參考照片，風格化貼圖請置於 textures/ 或 assets/textures/ 目錄，或改用 canvasTex()`);
+        }
+      }
     }
 
     if (forbidSiblingImport) {
@@ -85,7 +97,7 @@ function checkCollection(baseDir, label, { optional = false } = {}) {
   return entries.length;
 }
 
-function checkNpcDistricts(baseDir, { optional = false } = {}) {
+function checkNpcDistricts(baseDir, { optional = false, dialogNodesByNpcId = null } = {}) {
   if (!fs.existsSync(baseDir)) {
     if (!optional) errors.push(`找不到 NPC 行政區根目錄：${baseDir}`);
     return 0;
@@ -100,7 +112,18 @@ function checkNpcDistricts(baseDir, { optional = false } = {}) {
     const distDir = path.join(baseDir, distName);
     const npcFolders = fs.readdirSync(distDir, { withFileTypes: true }).filter((d) => d.isDirectory());
     for (const npc of npcFolders) {
-      validateModuleFolder(path.join(distDir, npc.name), `npc:${distName}/${npc.name}`, npc.name);
+      const npcDir = path.join(distDir, npc.name);
+      validateModuleFolder(npcDir, `npc:${distName}/${npc.name}`, npc.name);
+      if (dialogNodesByNpcId) {
+        const idxPath = path.join(npcDir, 'index.js');
+        if (fs.existsSync(idxPath)) {
+          const code = fs.readFileSync(idxPath, 'utf8');
+          const idMatch = code.match(/\bid:\s*['"]([^'"]+)['"]/);
+          const npcId = idMatch?.[1] || npc.name;
+          const nodes = extractNpcDialogNodesFromCode(code);
+          dialogNodesByNpcId.set(npcId, new Set(nodes.map((n) => n.id)));
+        }
+      }
       count++;
     }
   }
@@ -150,7 +173,7 @@ function checkPackGameJson() {
   }
 }
 
-function checkPackQuests() {
+function checkPackQuests(dialogNodesByNpcId = new Map()) {
   if (!fs.existsSync(activePack.questsDir)) return 0;
   let questCount = 0;
   const files = fs
@@ -166,8 +189,34 @@ function checkPackQuests() {
       for (const q of list) {
         if (!q || !q.id) {
           errors.push(`[pack-quest:${file}] 任務項目缺少 id`);
-        } else {
-          questCount++;
+          continue;
+        }
+        questCount++;
+
+        const giverNode = String(q.giverDialogNode || '').trim();
+        if (giverNode) {
+          const giverId = String(q.giverNpcId || '').trim();
+          const nodeSet = giverId ? dialogNodesByNpcId.get(giverId) : null;
+          if (!giverId) {
+            errors.push(`[pack-quest:${file}:${q.id}] 設定了 giverDialogNode="${giverNode}" 但缺少 giverNpcId`);
+          } else if (!nodeSet) {
+            errors.push(`[pack-quest:${file}:${q.id}] giverNpcId="${giverId}" 不存在於資料包 NPC 中`);
+          } else if (!nodeSet.has(giverNode)) {
+            errors.push(`[pack-quest:${file}:${q.id}] NPC "${giverId}" 找不到對話節點 giverDialogNode="${giverNode}"`);
+          }
+        }
+
+        for (const obj of Array.isArray(q.objectives) ? q.objectives : []) {
+          if (obj?.type !== 'talk_npc') continue;
+          const objNode = String(obj.dialogNode || '').trim();
+          if (!objNode) continue;
+          const targetNpcId = String(obj.npcId || '').trim();
+          const nodeSet = targetNpcId ? dialogNodesByNpcId.get(targetNpcId) : null;
+          if (!targetNpcId || !nodeSet) {
+            errors.push(`[pack-quest:${file}:${q.id}] 目標 "${obj.id || '?'}" 指定 dialogNode="${objNode}" 但找不到目標 NPC "${targetNpcId}"`);
+          } else if (!nodeSet.has(objNode)) {
+            errors.push(`[pack-quest:${file}:${q.id}] 目標 "${obj.id || '?'}" 的 NPC "${targetNpcId}" 找不到對話節點 dialogNode="${objNode}"`);
+          }
         }
       }
     } catch (err) {
@@ -183,10 +232,13 @@ const sharedPlayerCount = checkCollection(path.join(root, 'src/actors/player-mod
 const sceneCount = checkScene();
 
 const isStandalone = activePack.mode === 'standalone';
+const dialogNodesByNpcId = new Map();
 const packObjectCount = isStandalone ? 0 : checkCollection(activePack.objectsDir, 'pack-object', { optional: true });
-const packNpcCount = isStandalone ? 0 : checkNpcDistricts(activePack.npcsDir, { optional: true });
+const packNpcCount = isStandalone
+  ? 0
+  : checkNpcDistricts(activePack.npcsDir, { optional: true, dialogNodesByNpcId });
 const packPlayerCount = isStandalone ? 0 : checkCollection(activePack.playerModelsDir, 'pack-player', { optional: true });
-const packQuestCount = isStandalone ? 0 : checkPackQuests();
+const packQuestCount = isStandalone ? 0 : checkPackQuests(dialogNodesByNpcId);
 
 if (errors.length > 0) {
   console.error(`檢查失敗（共 ${errors.length} 項錯誤）：`);

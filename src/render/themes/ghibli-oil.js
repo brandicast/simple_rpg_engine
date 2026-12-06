@@ -16,7 +16,7 @@ export const ghibliOilTheme = {
   id: 'ghibli-oil',
   name: '吉卜力油畫厚塗（開源著色器）',
   outlineColor: '#3a2b1e',
-  npcStyleDefault: 'storybook',
+  npcStyleDefault: 'vrm',
   postprocessDefault: true,
   rampMode: 'ghibli-oil',
   postprocess: {

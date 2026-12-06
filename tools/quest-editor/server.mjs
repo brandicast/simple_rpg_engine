@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { projectLatLonToWorld } from '../../src/world/npc-appearance-parser.js';
+import { extractNpcDialogNodesFromCode } from '../../scripts/lib/parse-npc-dialog-meta.mjs';
 import {
   PROJECT_ROOT,
   assertSafeEntryName,
@@ -102,6 +103,7 @@ function collectProjectMeta() {
           id: idMatch?.[1] || npcEntry.name,
           name: nameMatch?.[1] || npcEntry.name,
           district: distEntry.name,
+          dialogNodes: extractNpcDialogNodesFromCode(code),
         });
       }
     }
@@ -242,7 +244,12 @@ function sanitizeQuestDef(raw, fallbackIdx = 0) {
       label: String(o?.label || `目標 ${idx + 1}`).trim(),
       type,
     };
-    if (type === 'talk_npc' && o?.npcId) cleanObj.npcId = String(o.npcId).trim();
+    if (type === 'talk_npc') {
+      if (o?.npcId) cleanObj.npcId = String(o.npcId).trim();
+      if (o?.dialogNode && String(o.dialogNode).trim()) {
+        cleanObj.dialogNode = String(o.dialogNode).trim();
+      }
+    }
     if (type === 'talk_npc_any') {
       cleanObj.npcIds = Array.isArray(o?.npcIds)
         ? o.npcIds.map((s) => String(s).trim()).filter(Boolean)
@@ -288,6 +295,9 @@ function sanitizeQuestDef(raw, fallbackIdx = 0) {
     category: ['main', 'side', 'explore'].includes(obj.category) ? obj.category : 'side',
     description: String(obj.description || '').trim(),
     ...(obj.giverNpcId ? { giverNpcId: String(obj.giverNpcId).trim() } : {}),
+    ...(obj.giverNpcId && obj.giverDialogNode && String(obj.giverDialogNode).trim()
+      ? { giverDialogNode: String(obj.giverDialogNode).trim() }
+      : {}),
     autoAccept: Boolean(obj.autoAccept),
     prerequisites: Array.isArray(obj.prerequisites)
       ? obj.prerequisites.map((s) => String(s).trim()).filter(Boolean)

@@ -24,20 +24,34 @@ for (const arg of rawArgs) {
   }
 }
 
-const VALID_ARCHETYPES = new Set(['human', 'plush', 'cat', 'dog', 'robot']);
+const VALID_ARCHETYPES = new Set(['human', 'cyclist', 'cow', 'horse', 'pig', 'cat', 'dog', 'robot', 'plush']);
 const [id, name, rawX = '4', rawZ = '4'] = positional;
 
 if (!id || !name || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(id) || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(district)) {
   console.error(
-    '用法：npm run new-npc -- <id> <中文名稱> [x] [z] [--district=daan] [--archetype=human|plush|cat|dog|robot]\n範例：npm run new-npc -- npc-cafe-owner 咖啡店老闆 -10 -5 --district=daan --archetype=human'
+    '用法：npm run new-npc -- <id> <中文名稱> [x] [z] [--district=daan] [--archetype=human|cyclist|cow|horse|pig|cat|dog|robot|plush]\n範例：npm run new-npc -- npc-cafe-owner 咖啡店老闆 -10 -5 --district=daan --archetype=human'
   );
   process.exit(1);
 }
 
 if (!VALID_ARCHETYPES.has(archetype)) {
-  console.error(`無效的 --archetype=${archetype}，請使用：human | plush | cat | dog | robot`);
+  console.error(`無效的 --archetype=${archetype}，請使用：human | cyclist | cow | horse | pig | cat | dog | robot | plush`);
   process.exit(1);
 }
+
+const STARTER_DESCRIPTIONS = {
+  human: '親切的街坊居民，穿青綠色上衣與深藍長褲，戴黃色鴨舌帽',
+  cyclist: '穿青綠色上衣與深藍長褲的單車騎士，背著後背包',
+  cat: '活潑橘貓，圍著紅色圍巾',
+  dog: '活潑柴犬，戴藍色帽子',
+  cow: '溫馴黑白乳牛',
+  horse: '棕毛駿馬',
+  pig: '粉紅小豬',
+  robot: '友善青綠色機器人',
+  plush: '溫柔米棕色泰迪熊玩偶',
+};
+const starterDesc = STARTER_DESCRIPTIONS[archetype] || '';
+const starterAnim = archetype === 'cyclist' ? 'ride' : 'wave';
 
 const x = Number(rawX);
 const z = Number(rawZ);
@@ -102,9 +116,9 @@ function build() {
   npcRig = buildNpcFromSpec({
     name: '${name}',
     archetype: '${archetype}',
-    colors: { top: '#2fc4ae', bottom: '#232a4d', accent: '#f0c94a' },
-    accessories: ['hat'],
-    animation: 'wave',
+    gender: 'neutral',
+    description: ${JSON.stringify(starterDesc)},
+    animation: '${starterAnim}',
     x: X,
     z: Z,
     yaw: 0,

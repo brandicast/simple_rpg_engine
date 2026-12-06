@@ -181,16 +181,19 @@ export function acceptQuest(questId, { silent = false } = {}) {
   return true;
 }
 
-export function acceptQuestsByGiverNpc(npcId, { silent = false } = {}) {
+export function acceptQuestsByGiverNpc(npcId, { silent = false, visitedNodes = [] } = {}) {
   if (!npcId) return [];
   ensureQuestsLoaded();
   const accepted = [];
   const now = new Date().toISOString();
+  const visitedList = Array.isArray(visitedNodes) ? visitedNodes : [];
 
   for (const def of registeredQuests) {
     if (statuses[def.id]) continue;
     if (def.autoAccept) continue;
     if (def.giverNpcId !== npcId) continue;
+    const reqNode = String(def.giverDialogNode || '').trim();
+    if (reqNode && !visitedList.includes(reqNode)) continue;
     if (!arePrerequisitesMet(def)) continue;
 
     const progress = {};
@@ -274,11 +277,24 @@ function matchesObjective(obj, eventType, payload) {
   if (!obj) return false;
   switch (eventType) {
     case 'talk_npc': {
-      if (obj.type === 'talk_npc') return obj.npcId === payload.npcId;
+      if (obj.type === 'talk_npc') {
+        if (String(obj.dialogNode || '').trim()) return false;
+        return obj.npcId === payload.npcId;
+      }
       if (obj.type === 'talk_npc_any') {
         return Array.isArray(obj.npcIds) && obj.npcIds.includes(payload.npcId);
       }
       return false;
+    }
+    case 'finish_talk_npc': {
+      if (obj.type !== 'talk_npc') return false;
+      const reqNode = String(obj.dialogNode || '').trim();
+      if (!reqNode) return false;
+      return (
+        obj.npcId === payload.npcId &&
+        Array.isArray(payload.visitedNodes) &&
+        payload.visitedNodes.includes(reqNode)
+      );
     }
     case 'interact': {
       if (obj.type !== 'interact') return false;
@@ -325,11 +341,6 @@ function matchesObjective(obj, eventType, payload) {
  * 由遊戲系統上報事件（NPC 對話、位置移動、進門、物件互動等）以自動推進任務進度
  */
 export function reportQuestEvent(eventType, payload = {}) {
-  if (eventType === 'finish_talk_npc') {
-    const accepted = acceptQuestsByGiverNpc(payload?.npcId);
-    return accepted.length > 0;
-  }
-
   let anyChanged = false;
   const completedNow = [];
   const objDoneNow = [];
@@ -366,23 +377,31 @@ export function reportQuestEvent(eventType, payload = {}) {
     }
   }
 
-  if (!anyChanged) return false;
-
-  if (completedNow.length > 0) {
-    syncAutoAcceptQuests();
-  }
-  saveState();
-
-  if (completedNow.length > 0) {
-    for (const q of completedNow) {
-      emitToast(`任務完成！${q.title}`, 'complete');
+  if (anyChanged) {
+    if (completedNow.length > 0) {
+      syncAutoAcceptQuests();
     }
-  } else if (objDoneNow.length > 0) {
-    emitToast(`目標達成｜${objDoneNow[0].objective.label}`, 'progress');
+    saveState();
+
+    if (completedNow.length > 0) {
+      for (const q of completedNow) {
+        emitToast(`任務完成！${q.title}`, 'complete');
+      }
+    } else if (objDoneNow.length > 0) {
+      emitToast(`目標達成｜${objDoneNow[0].objective.label}`, 'progress');
+    }
+
+    notify();
   }
 
-  notify();
-  return true;
+  if (eventType === 'finish_talk_npc') {
+    const accepted = acceptQuestsByGiverNpc(payload?.npcId, {
+      visitedNodes: payload?.visitedNodes,
+    });
+    return anyChanged || accepted.length > 0;
+  }
+
+  return anyChanged;
 }
 
 function enrichQuest(def, statusName) {

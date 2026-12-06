@@ -79,7 +79,7 @@ export const ghibli4ToneTheme = {
   name: '吉卜力四階色塊（CraftzDog）',
   outlineVisible: false,
   outlineColor: '#234549',
-  npcStyleDefault: 'storybook',
+  npcStyleDefault: 'vrm',
   postprocessDefault: false,
   rampMode: 'ghibli',
   postprocess: {

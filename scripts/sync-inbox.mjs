@@ -19,7 +19,7 @@ const packRoot = activePack.rootDir;
 const modelsInboxDir = activePack.modelsInboxDir;
 const npcsInboxDir = activePack.npcsInboxDir;
 const syncCachePath = activePack.syncCachePath;
-const CACHE_SCHEMA_VERSION = 'v9';
+const CACHE_SCHEMA_VERSION = 'v11';
 const objectsDir = activePack.objectsDir;
 const npcsDir = activePack.npcsDir;
 const taipeiPath = path.join(root, 'src/world/scene/data/taipei-layout.json');
@@ -267,9 +267,63 @@ function readSyncCache() {
 }
 
 function writeSyncCache(cache) {
+  fs.mkdirSync(path.dirname(syncCachePath), { recursive: true });
   const tmpPath = `${syncCachePath}.tmp`;
   fs.writeFileSync(tmpPath, JSON.stringify(cache, null, 2), 'utf8');
   fs.renameSync(tmpPath, syncCachePath);
+}
+
+function isStrictSubpath(parentDir, targetPath) {
+  const absParent = path.resolve(parentDir);
+  const absTarget = path.resolve(targetPath);
+  const rel = path.relative(absParent, absTarget);
+  return Boolean(rel) && !rel.startsWith('..') && !path.isAbsolute(rel);
+}
+
+function collectDiskSyncInboxTargets() {
+  const targets = new Set();
+  if (fs.existsSync(objectsDir)) {
+    for (const entry of fs.readdirSync(objectsDir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const objDir = path.join(objectsDir, entry.name);
+      const idxPath = path.join(objDir, 'index.js');
+      if (
+        fs.existsSync(idxPath) &&
+        fs.readFileSync(idxPath, 'utf8').startsWith('// @generated-by-sync-inbox')
+      ) {
+        targets.add(path.relative(packRoot, objDir).replace(/\\/g, '/'));
+      }
+    }
+  }
+  if (fs.existsSync(npcsDir)) {
+    for (const distEntry of fs.readdirSync(npcsDir, { withFileTypes: true })) {
+      if (!distEntry.isDirectory()) continue;
+      const distDir = path.join(npcsDir, distEntry.name);
+      for (const npcEntry of fs.readdirSync(distDir, { withFileTypes: true })) {
+        if (!npcEntry.isDirectory()) continue;
+        const npcDir = path.join(distDir, npcEntry.name);
+        const idxPath = path.join(npcDir, 'index.js');
+        if (
+          fs.existsSync(idxPath) &&
+          fs.readFileSync(idxPath, 'utf8').startsWith('// @generated-by-sync-inbox')
+        ) {
+          targets.add(path.relative(packRoot, npcDir).replace(/\\/g, '/'));
+        }
+      }
+    }
+  }
+  return targets;
+}
+
+function pruneEmptyDirIfInside(dirPath, rootBoundary) {
+  if (!isStrictSubpath(rootBoundary, dirPath) || !fs.existsSync(dirPath)) return;
+  try {
+    if (fs.readdirSync(dirPath).length === 0) {
+      fs.rmdirSync(dirPath);
+    }
+  } catch {
+    // 忽略非空或無權限刪除的目錄
+  }
 }
 
 function computeSourceFingerprint(srcDir, infoPath, imageFiles) {
@@ -301,14 +355,23 @@ function isTargetOutputIntact(targetDir, category, enterable) {
 
 if (sources.length === 0) {
   console.log('photos-inbox/models/ 與 npcs/ 目前沒有待同步的物件資料夾。');
-  process.exit(0);
 }
 
 const syncCache = readSyncCache();
+const prevTargetDirs = new Set();
+for (const entry of Object.values(syncCache)) {
+  if (entry?.targetDir) prevTargetDirs.add(entry.targetDir);
+  if (Array.isArray(entry?.items)) {
+    for (const item of entry.items) {
+      if (item?.targetDir) prevTargetDirs.add(item.targetDir);
+    }
+  }
+}
 const activeTargetDirs = new Set();
 let cacheDirty = !fs.existsSync(syncCachePath);
 let synced = 0;
 let skipped = 0;
+let removed = 0;
 
 for (const { folder, srcDir, isNpcInbox, districtHint } of sources) {
   const infoPath = findSpecFile(srcDir);
@@ -473,6 +536,11 @@ for (const { folder, srcDir, isNpcInbox, districtHint } of sources) {
         appearAfterQuests.length > 0
           ? `  appearAfterQuests: ${JSON.stringify(appearAfterQuests)},\n`
           : '';
+      const appearOnQuestActive = Array.isArray(spec.appearOnQuestActive) ? spec.appearOnQuestActive : [];
+      const appearOnActiveBlock =
+        appearOnQuestActive.length > 0
+          ? `  appearOnQuestActive: ${JSON.stringify(appearOnQuestActive)},\n`
+          : '';
       const initialIndoorBlock = spec.roomId
         ? `  ignoreMapBounds: true,
   initialIndoor: ${JSON.stringify({
@@ -492,6 +560,7 @@ for (const { folder, srcDir, isNpcInbox, districtHint } of sources) {
 - 來源資料夾：\`${relSrcDir}/\`
 - 空間位置：${indoorLocationDesc}
 - 出現前置任務：${appearAfterQuests.length > 0 ? appearAfterQuests.map((q) => `\`${q}\``).join('、') : '開局即出現（無前置限制）'}
+- 接取即出現任務：${appearOnQuestActive.length > 0 ? appearOnQuestActive.map((q) => `\`${q}\``).join('、') : '無（不限接取任務）'}
 - 參考照片（${imageFiles.length} 張）：${imageFiles.length > 0 ? imageFiles.map((f) => `\`${f.destName}\``).join('、') : '無（採純文字規格建模）'}
 
 ## NPC 外觀與互動判讀
@@ -521,18 +590,11 @@ for (const { folder, srcDir, isNpcInbox, districtHint } of sources) {
           ...(npcSpec.start ? { start: npcSpec.start } : {}),
           ...(npcSpec.nodes ? { nodes: npcSpec.nodes } : {}),
         };
-        const hasCustomScale =
-          npcSpec.bodyScale &&
-          (npcSpec.bodyScale.x !== 1 || npcSpec.bodyScale.y !== 1 || npcSpec.bodyScale.z !== 1);
         const npcSpecArgs = {
           name,
           archetype: npcSpec.archetype || 'human',
           gender: npcSpec.gender || 'neutral',
-          ...(npcSpec.hairStyle ? { hairStyle: npcSpec.hairStyle } : {}),
-          ...(npcSpec.outfitStyle ? { outfitStyle: npcSpec.outfitStyle } : {}),
-          ...(hasCustomScale ? { bodyScale: npcSpec.bodyScale } : {}),
-          colors: npcSpec.colors || {},
-          accessories: npcSpec.accessories || [],
+          ...(npcSpec.appearance ? { description: npcSpec.appearance } : {}),
           animation: npcSpec.animation || 'none',
         };
         fs.writeFileSync(
@@ -570,7 +632,7 @@ export default defineObject({
   district: ${JSON.stringify(district)},
   interactive: true,
   position: [X, Z],
-${initialIndoorBlock}${appearAfterBlock}  cameraView: {
+${initialIndoorBlock}${appearAfterBlock}${appearOnActiveBlock}  cameraView: {
     pos: [${round2(X + fv.dx * 3.5 + 1.5)}, 2.1, ${round2(Z + fv.dz * 3.5 + 2.2)}],
     target: [X, 1.0, Z],
   },
@@ -841,23 +903,27 @@ ${spec.enterable ? '  interior: interiorDef,\n' : ''}  interactions: ${interacti
 
 // 清理先前曾由 sync-inbox 產生、但如今已被移除或改名不再對應的殘留自動產生目錄
 const activeRelSources = new Set(sources.map((s) => path.relative(packRoot, s.srcDir).replace(/\\/g, '/')));
-for (const [cachedSrc, entry] of Object.entries(syncCache)) {
-  const prevDirs = [];
-  if (entry?.targetDir) prevDirs.push(entry.targetDir);
-  if (Array.isArray(entry?.items)) {
-    for (const item of entry.items) {
-      if (item?.targetDir) prevDirs.push(item.targetDir);
-    }
+const staleTargets = new Set(prevTargetDirs);
+for (const diskTarget of collectDiskSyncInboxTargets()) {
+  staleTargets.add(diskTarget);
+}
+
+for (const relTarget of staleTargets) {
+  if (activeTargetDirs.has(relTarget)) continue;
+  const absTarget = path.resolve(packRoot, relTarget);
+  const insideObjects = isStrictSubpath(objectsDir, absTarget);
+  const insideNpcs = isStrictSubpath(npcsDir, absTarget);
+  if (!insideObjects && !insideNpcs) continue;
+  const idxFile = path.join(absTarget, 'index.js');
+  if (fs.existsSync(idxFile) && fs.readFileSync(idxFile, 'utf8').startsWith('// @generated-by-sync-inbox')) {
+    fs.rmSync(absTarget, { recursive: true, force: true });
+    if (insideNpcs) pruneEmptyDirIfInside(path.dirname(absTarget), npcsDir);
+    removed++;
+    console.log(`[sync-inbox] 已清理過時殘留目錄：${relTarget}`);
   }
-  for (const relTarget of prevDirs) {
-    if (activeTargetDirs.has(relTarget)) continue;
-    const absTarget = path.join(packRoot, relTarget);
-    const idxFile = path.join(absTarget, 'index.js');
-    if (fs.existsSync(idxFile) && fs.readFileSync(idxFile, 'utf8').startsWith('// @generated-by-sync-inbox')) {
-      fs.rmSync(absTarget, { recursive: true, force: true });
-      console.log(`[sync-inbox] 已清理過時殘留目錄：${relTarget}`);
-    }
-  }
+}
+
+for (const cachedSrc of Object.keys(syncCache)) {
   if (!activeRelSources.has(cachedSrc)) {
     delete syncCache[cachedSrc];
     cacheDirty = true;
@@ -869,5 +935,5 @@ if (cacheDirty) {
 }
 
 console.log(
-  `同步完成：更新 ${synced} 個、略過未變更 ${skipped} 個。${synced > 0 ? '請執行 npm run check 與 npm run build 確認。' : '（加 -- --force 可強制全部重新同步）'}`
+  `同步完成：更新 ${synced} 個、略過未變更 ${skipped} 個、清理過時 ${removed} 個。${synced > 0 || removed > 0 ? '請執行 npm run check 與 npm run build 確認。' : '（加 -- --force 可強制全部重新同步）'}`
 );

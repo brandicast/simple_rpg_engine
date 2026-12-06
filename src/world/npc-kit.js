@@ -6,13 +6,48 @@ import * as THREE from 'three';
 import { camera, renderer, scene } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { circC, getActiveCollisionWorld } from '../core/collision.js';
-import { basic, block, canvasTex, mk, plane, toon } from '../render/kit.js';
+import {
+  CHAR_OUT,
+  NPC_WARM_OUT,
+  OUT,
+  basic,
+  block,
+  canvasTex,
+  mk,
+  plane,
+  toon,
+  toonNpc,
+  toonNpcMapped,
+} from '../render/kit.js';
+import { liftWarmColorHex, normalizeWarmSkinHex } from './npc-tone.js';
 import {
   VALID_NPC_STYLES,
   getActiveTheme,
   getEffectiveNpcStyle,
 } from '../render/themes/index.js';
 import { getMrtStationById } from './scene/data/taipei-mrt.js';
+import {
+  disposeVrmNpcRig,
+  isVrmEligibleSpec,
+  loadVrmNpcRig,
+  syncVrmTheme,
+  updateVrmNpcRig,
+} from './vrm-npc.js';
+import {
+  normalizeAnimation,
+  normalizeArchetype,
+  normalizeGender,
+  parseAppearanceDescription,
+} from './npc-appearance-parser.js';
+import {
+  disposeGlbRig,
+  isGlbAnimalSpec,
+  isGlbElderSpec,
+  loadGlbAnimalRig,
+  loadGlbElderRig,
+  updateGlbAnimalRig,
+  updateGlbElderRig,
+} from './glb-npc.js';
 
 function angleLerp(current, target, t) {
   let diff = ((target - current + Math.PI) % (Math.PI * 2)) - Math.PI;
@@ -174,7 +209,7 @@ function getStorybookFaceMat(skin, hair, isFemale) {
     g.stroke();
   });
 
-  const mat = toon('#ffffff', { map: tex });
+  const mat = toonNpcMapped(tex, { color: '#ffffff' });
   storyFaceMatCache.set(key, mat);
   return mat;
 }
@@ -550,11 +585,11 @@ function buildBicycleRig(bodyPivot, frameColor = '#58a88d') {
 
 function buildBlockyBody(spec, bodyPivot) {
   const { name, archetype, gender, hairStyle, outfitStyle, colors, accessories } = spec;
-  const skin = colors.skin || '#f9dcc4';
-  const hair = colors.hair || '#3f3a36';
-  const top = colors.top || '#2fc4ae';
-  const bottom = colors.bottom || '#232a4d';
-  const accent = colors.accent || '#f0c94a';
+  const skin = normalizeWarmSkinHex(colors.skin, '#fae0c8');
+  const hair = liftWarmColorHex(colors.hair || '#3f3a36', { minLuma: 0.24, warmMix: 0.10 });
+  const top = liftWarmColorHex(colors.top || '#2fc4ae', { minLuma: 0.28, warmMix: 0.10 });
+  const bottom = liftWarmColorHex(colors.bottom || '#232a4d', { minLuma: 0.26, warmMix: 0.10 });
+  const accent = liftWarmColorHex(colors.accent || '#f0c94a', { minLuma: 0.28, warmMix: 0.10 });
   const normGender = String(gender || 'neutral').toLowerCase();
   const isFemale = normGender === 'female' || normGender === 'f' || normGender.includes('女');
   const type = String(archetype || 'human').toLowerCase();
@@ -738,6 +773,40 @@ function buildBlockyBody(spec, bodyPivot) {
 
     addAccessories(headPivot, bodyPivot, accessories, accent);
     tagY = 1.32;
+  } else if (type === 'panda') {
+    const coat = '#f7f5ef';
+    const patch = '#2b2d38';
+
+    block(0, 0.56, 0, 0.62, 0.50, 0.94, coat, 0.016, bodyPivot);
+    block(0, 0.64, 0.24, 0.64, 0.30, 0.28, patch, 0.01, bodyPivot);
+    for (const [lx, lz] of [
+      [-0.2, 0.30],
+      [0.2, 0.30],
+      [-0.2, -0.30],
+      [0.2, -0.30],
+    ]) {
+      block(lx, 0.19, lz, 0.17, 0.38, 0.17, patch, 0.012, bodyPivot);
+    }
+
+    headPivot.position.set(0, 0.88, 0.50);
+    bodyPivot.add(headPivot);
+    block(0, 0, 0.04, 0.48, 0.42, 0.44, coat, 0.016, headPivot);
+    block(-0.11, 0.04, 0.25, 0.13, 0.14, 0.04, patch, 0, headPivot);
+    block(0.11, 0.04, 0.25, 0.13, 0.14, 0.04, patch, 0, headPivot);
+    mk(EYE_GEO, '#ffffff', -0.1, 0.05, 0.275, { parent: headPivot });
+    mk(EYE_GEO, '#ffffff', 0.1, 0.05, 0.275, { parent: headPivot });
+    mk(NOSE_GEO, patch, 0, -0.05, 0.28, { parent: headPivot });
+    block(-0.22, 0.24, 0.0, 0.14, 0.14, 0.08, patch, 0.01, headPivot);
+    block(0.22, 0.24, 0.0, 0.14, 0.14, 0.08, patch, 0.01, headPivot);
+
+    tailPivot = new THREE.Group();
+    tailPivot.position.set(0, 0.58, -0.50);
+    bodyPivot.add(tailPivot);
+    mk(NOSE_GEO, coat, 0, 0, -0.04, { out: 0.008, parent: tailPivot }).scale.setScalar(1.6);
+
+    addAccessories(headPivot, bodyPivot, accessories, accent);
+    tagY = 1.45;
+    collisionRadius = 0.68;
   } else if (type === 'robot') {
     block(-0.13, 0.22, 0, 0.16, 0.44, 0.18, '#5c7686', 0.012, bodyPivot);
     block(0.13, 0.22, 0, 0.16, 0.44, 0.18, '#5c7686', 0.012, bodyPivot);
@@ -935,11 +1004,11 @@ function addStoryEyePair(headGroup, lx, rx, y, z, radius = 0.032) {
  */
 function buildStorybookBody(spec, bodyPivot) {
   const { archetype, gender, hairStyle, outfitStyle, colors, accessories } = spec;
-  const skin = colors.skin || '#f9dcc4';
-  const hair = colors.hair || '#3f3a36';
-  const top = colors.top || '#2fc4ae';
-  const bottom = colors.bottom || '#232a4d';
-  const accent = colors.accent || '#f0c94a';
+  const skin = normalizeWarmSkinHex(colors.skin, '#fae0c8');
+  const hair = liftWarmColorHex(colors.hair || '#3f3a36', { minLuma: 0.24, warmMix: 0.10 });
+  const top = liftWarmColorHex(colors.top || '#2fc4ae', { minLuma: 0.28, warmMix: 0.10 });
+  const bottom = liftWarmColorHex(colors.bottom || '#232a4d', { minLuma: 0.26, warmMix: 0.10 });
+  const accent = liftWarmColorHex(colors.accent || '#f0c94a', { minLuma: 0.28, warmMix: 0.10 });
   const normGender = String(gender || 'neutral').toLowerCase();
   const isFemale = normGender === 'female' || normGender === 'f' || normGender.includes('女');
   const type = String(archetype || 'human').toLowerCase();
@@ -1162,6 +1231,51 @@ function buildStorybookBody(spec, bodyPivot) {
 
     addStoryAccessories(headPivot, bodyPivot, accessories, accent, false);
     tagY = 1.32;
+  } else if (type === 'panda') {
+    const coat = '#f7f5ef';
+    const patch = '#2b2d38';
+
+    const body = mk(STORY_CAPSULE_GEO, coat, 0, 0.54, 0, { out: 0.014, parent: bodyPivot });
+    body.rotation.x = Math.PI / 2;
+    body.scale.set(0.64, 0.48, 0.56);
+    const chestBand = mk(STORY_CAPSULE_GEO, patch, 0, 0.62, 0.22, { out: 0.008, parent: bodyPivot });
+    chestBand.rotation.z = Math.PI / 2;
+    chestBand.scale.set(0.32, 0.24, 0.28);
+
+    for (const [lx, lz] of [
+      [-0.2, 0.28],
+      [0.2, 0.28],
+      [-0.2, -0.28],
+      [0.2, -0.28],
+    ]) {
+      const leg = mk(STORY_CAPSULE_GEO, patch, lx, 0.18, lz, { out: 0.01, parent: bodyPivot });
+      leg.scale.set(0.16, 0.17, 0.16);
+    }
+
+    headPivot.position.set(0, 0.88, 0.46);
+    bodyPivot.add(headPivot);
+    const hd = mk(STORY_SPHERE_GEO, coat, 0, 0, 0.02, { out: 0.014, parent: headPivot });
+    hd.scale.set(0.27, 0.24, 0.24);
+    for (const dir of [-1, 1]) {
+      const patchEye = mk(STORY_SPHERE_GEO, patch, dir * 0.1, 0.03, 0.22, { parent: headPivot });
+      patchEye.scale.set(0.068, 0.075, 0.028);
+      patchEye.rotation.z = -dir * 0.25;
+      const ear = mk(STORY_SPHERE_GEO, patch, dir * 0.2, 0.21, 0.0, { out: 0.01, parent: headPivot });
+      ear.scale.set(0.078, 0.075, 0.055);
+    }
+    addStoryEyePair(headPivot, -0.1, 0.1, 0.04, 0.245, 0.028);
+    const nose = mk(STORY_SPHERE_GEO, patch, 0, -0.05, 0.255, { parent: headPivot });
+    nose.scale.set(0.045, 0.032, 0.03);
+
+    tailPivot = new THREE.Group();
+    tailPivot.position.set(0, 0.56, -0.46);
+    bodyPivot.add(tailPivot);
+    const tailBall = mk(STORY_SPHERE_GEO, coat, 0, 0, -0.03, { out: 0.008, parent: tailPivot });
+    tailBall.scale.setScalar(0.085);
+
+    addStoryAccessories(headPivot, bodyPivot, accessories, accent, false);
+    tagY = 1.45;
+    collisionRadius = 0.68;
   } else if (type === 'robot' || type === 'plush') {
     // 繪本圓潤玩偶／機器人
     const bodyCol = colors.top || (type === 'robot' ? '#5aa7c8' : '#e4c392');
@@ -1410,23 +1524,102 @@ function buildStorybookBody(spec, bodyPivot) {
   return { headPivot, leftArmPivot, rightArmPivot, tailPivot, bikeRig, smokePuffs, tagY, collisionRadius };
 }
 
+function toWarmNpcMaterial(m) {
+  if (!m) return m;
+  if (m === OUT || m === CHAR_OUT) return NPC_WARM_OUT;
+  if (m.userData?.npcWarm || m.side === THREE.BackSide) return m;
+  if (m.isMeshToonMaterial) {
+    const hex = `#${(m.userData?.baseColor || m.color).getHexString()}`;
+    if (m.map?.isTexture) {
+      return toonNpcMapped(m.map, {
+        color: hex,
+        transparent: Boolean(m.transparent),
+        opacity: m.opacity,
+        side: m.side,
+      });
+    }
+    return toonNpc(hex);
+  }
+  return m;
+}
+
 function buildBodyByStyle(style, spec, bodyPivot) {
   bodyPivot.clear();
-  if (style === 'storybook') {
-    return buildStorybookBody(spec, bodyPivot);
-  }
-  return buildBlockyBody(spec, bodyPivot);
+  const rig = style === 'blocky'
+    ? buildBlockyBody(spec, bodyPivot)
+    : buildStorybookBody(spec, bodyPivot);
+  bodyPivot.traverse((child) => {
+    if (!child.isMesh || !child.material) return;
+    child.receiveShadow = false;
+    if (Array.isArray(child.material)) {
+      child.material = child.material.map(toWarmNpcMaterial);
+    } else {
+      child.material = toWarmNpcMaterial(child.material);
+    }
+  });
+  return rig;
+}
+
+function isHighDetailNpcEligible(spec) {
+  return isGlbAnimalSpec(spec) || isGlbElderSpec(spec) || isVrmEligibleSpec(spec);
+}
+
+function maybeLoadVrmForInstance(inst) {
+  if (!inst.vrmPending || inst.vrmLoading) return;
+  inst.vrmLoading = true;
+  const token = ++inst.vrmLoadToken;
+
+  const loaderPromise = isGlbAnimalSpec(inst.spec)
+    ? loadGlbAnimalRig(inst.spec)
+    : isGlbElderSpec(inst.spec)
+      ? loadGlbElderRig(inst.spec)
+      : loadVrmNpcRig(inst.spec, getActiveTheme());
+
+  loaderPromise
+    .then((loadedRig) => {
+      inst.vrmLoading = false;
+      if (!activeNpcInstances.has(inst) || inst.vrmLoadToken !== token) {
+        if (loadedRig?.kind === 'animal' || loadedRig?.kind === 'elder') {
+          disposeGlbRig(loadedRig);
+        } else {
+          disposeVrmNpcRig(loadedRig);
+        }
+        return;
+      }
+      inst.vrmPending = false;
+      if (!loadedRig) return;
+      if (Array.isArray(inst.rigParts?.smokePuffs)) {
+        for (const p of inst.rigParts.smokePuffs) {
+          p.mat?.dispose?.();
+        }
+      }
+      inst.bodyPivot.clear();
+      inst.bodyPivot.add(loadedRig.scene);
+      if (loadedRig.kind === 'animal' || loadedRig.kind === 'elder') {
+        inst.glbRig = loadedRig;
+      } else {
+        inst.vrmRig = loadedRig;
+      }
+      inst.tagBaseY = loadedRig.tagY * inst.sy + 0.16;
+    })
+    .catch(() => {
+      inst.vrmLoading = false;
+      inst.vrmPending = false;
+    });
 }
 
 export function buildNpcFromSpec({
   name = 'NPC 居民',
   archetype = 'human',
   gender = 'neutral',
-  hairStyle = 'default',
-  outfitStyle = 'default',
+  description = '',
+  appearance = '',
+  appearanceSeed = 0,
+  hairStyle,
+  outfitStyle,
   bodyScale = null,
-  colors = {},
-  accessories = [],
+  colors,
+  accessories,
   animation = 'idle',
   x = 0,
   z = 0,
@@ -1434,14 +1627,40 @@ export function buildNpcFromSpec({
   withCollision = true,
   parent = null,
 } = {}) {
+  const descText = String(description || (typeof appearance === 'string' ? appearance : '') || '').trim();
+  const normArch = normalizeArchetype(archetype, descText);
+  const normGender = normalizeGender(gender, descText);
+  const normAnim = normalizeAnimation(animation, 'idle');
+
+  const explicit = { animation: normAnim };
+  if (hairStyle && hairStyle !== 'default') explicit.hairStyle = hairStyle;
+  if (outfitStyle && outfitStyle !== 'default') explicit.outfitStyle = outfitStyle;
+  if (bodyScale) explicit.bodyScale = bodyScale;
+  if (colors && typeof colors === 'object' && Object.keys(colors).length > 0) {
+    explicit.colors = colors;
+  }
+  if (Array.isArray(accessories)) {
+    explicit.accessories = accessories;
+  }
+
+  const resolved = parseAppearanceDescription(descText, {
+    archetype: normArch,
+    gender: normGender,
+    name,
+    explicit,
+    seedOffset: Number.isFinite(Number(appearanceSeed)) ? Number(appearanceSeed) : 0,
+  });
+
   const spec = {
     name,
-    archetype,
-    gender,
-    hairStyle,
-    outfitStyle,
-    colors,
-    accessories,
+    archetype: resolved.archetype,
+    gender: resolved.gender,
+    hairStyle: resolved.hairStyle || 'default',
+    outfitStyle: resolved.outfitStyle || 'default',
+    colors: resolved.colors || {},
+    accessories: resolved.accessories || [],
+    animation: resolved.animation,
+    description: descText,
   };
 
   const root = new THREE.Group();
@@ -1455,10 +1674,11 @@ export function buildNpcFromSpec({
   const initialStyle = getEffectiveNpcStyle();
   const rigParts = buildBodyByStyle(initialStyle, spec, bodyPivot);
 
+  const resolvedScale = bodyScale || resolved.bodyScale;
   const clampScale = (v) => Math.max(0.65, Math.min(1.35, Number(v) || 1));
-  const sx = bodyScale ? clampScale(bodyScale.x) : 1;
-  const sy = bodyScale ? clampScale(bodyScale.y) : 1;
-  const sz = bodyScale ? clampScale(bodyScale.z) : 1;
+  const sx = resolvedScale ? clampScale(resolvedScale.x) : 1;
+  const sy = resolvedScale ? clampScale(resolvedScale.y) : 1;
+  const sz = resolvedScale ? clampScale(resolvedScale.z) : 1;
   if (sx !== 1 || sy !== 1 || sz !== 1) {
     bodyPivot.scale.set(sx, sy, sz);
   }
@@ -1485,6 +1705,11 @@ export function buildNpcFromSpec({
     tagBaseY,
     rigParts,
     currentStyle: initialStyle,
+    vrmRig: null,
+    glbRig: null,
+    vrmPending: initialStyle === 'vrm' && isHighDetailNpcEligible(spec),
+    vrmLoading: false,
+    vrmLoadToken: 0,
     initialParent,
     initialPos: { x, y: 0, z },
     initialYaw: yaw,
@@ -1503,7 +1728,7 @@ export function buildNpcFromSpec({
   let baseYaw = yaw;
   let isMoving = false;
   let poseManaged = false;
-  const animKind = String(animation || 'none').toLowerCase();
+  const animKind = String(spec.animation || 'none').toLowerCase();
 
   function setPose(nx, nz, nextYaw) {
     if (instance.relocated) return;
@@ -1568,11 +1793,53 @@ export function buildNpcFromSpec({
       instance.roomId === state.currentRoom &&
       (state.currentRoom === 'world' || Math.abs(state.player.y - root.position.y) < 2.2);
 
+    const distToPlayer = Math.hypot(state.player.x - curX, state.player.z - curZ);
+
     if (inSameSpace && !isMoving) {
-      const dist = Math.hypot(state.player.x - curX, state.player.z - curZ);
       const desiredYaw =
-        dist <= 6.2 ? Math.atan2(state.player.x - curX, state.player.z - curZ) : baseYaw;
+        distToPlayer <= 6.2 ? Math.atan2(state.player.x - curX, state.player.z - curZ) : baseYaw;
       root.rotation.y = angleLerp(root.rotation.y, desiredYaw, Math.min(1, dt * 8));
+    }
+
+    if (instance.vrmPending && inSameSpace && (instance.roomId !== 'world' || distToPlayer <= 85)) {
+      maybeLoadVrmForInstance(instance);
+    }
+
+    if (instance.glbRig) {
+      bodyPivot.position.y = 0;
+      if (instance.glbRig.kind === 'animal') {
+        updateGlbAnimalRig(instance.glbRig, dt, {
+          t,
+          animKind,
+          distToPlayer,
+          inSameSpace,
+        });
+      } else {
+        updateGlbElderRig(instance.glbRig, dt, {
+          isMoving,
+          distToPlayer,
+          inSameSpace,
+        });
+      }
+      tagPlane.position.y = instance.tagBaseY + Math.sin(t * 2.0) * 0.04;
+      tagPlane.rotation.y = Math.atan2(camera.position.x - curX, camera.position.z - curZ) - root.rotation.y;
+      void poseManaged;
+      return;
+    }
+
+    if (instance.vrmRig) {
+      bodyPivot.position.y = 0;
+      updateVrmNpcRig(instance.vrmRig, dt, {
+        t,
+        animKind,
+        isMoving,
+        distToPlayer,
+        inSameSpace,
+      });
+      tagPlane.position.y = instance.tagBaseY + Math.sin(t * 2.0) * 0.04;
+      tagPlane.rotation.y = Math.atan2(camera.position.x - curX, camera.position.z - curZ) - root.rotation.y;
+      void poseManaged;
+      return;
     }
 
     const { headPivot, leftArmPivot, rightArmPivot, tailPivot, bikeRig, smokePuffs } =
@@ -1680,6 +1947,9 @@ export function refreshAllNpcTheme(theme = getActiveTheme()) {
     inst.tagMat.map = nextTex;
     inst.tagMat.needsUpdate = true;
     oldTex?.dispose?.();
+    if (inst.vrmRig) {
+      syncVrmTheme(inst.vrmRig, theme);
+    }
   }
 }
 
@@ -1687,6 +1957,16 @@ export function setGlobalNpcStyle(style) {
   const target = VALID_NPC_STYLES.includes(style) ? style : 'storybook';
   for (const inst of activeNpcInstances) {
     if (inst.currentStyle === target) continue;
+    inst.vrmLoadToken++;
+    inst.vrmLoading = false;
+    if (inst.vrmRig) {
+      disposeVrmNpcRig(inst.vrmRig);
+      inst.vrmRig = null;
+    }
+    if (inst.glbRig) {
+      disposeGlbRig(inst.glbRig);
+      inst.glbRig = null;
+    }
     if (Array.isArray(inst.rigParts?.smokePuffs)) {
       for (const p of inst.rigParts.smokePuffs) {
         p.mat?.dispose?.();
@@ -1694,12 +1974,26 @@ export function setGlobalNpcStyle(style) {
     }
     inst.rigParts = buildBodyByStyle(target, inst.spec, inst.bodyPivot);
     inst.currentStyle = target;
+    inst.vrmPending = target === 'vrm' && isHighDetailNpcEligible(inst.spec);
     inst.tagBaseY = inst.rigParts.tagY * inst.sy + 0.16;
   }
 }
 
 export function disposeNpcRig(rig) {
   if (!rig) return;
+  if (rig._instance) {
+    rig._instance.vrmLoadToken++;
+    rig._instance.vrmLoading = false;
+    rig._instance.vrmPending = false;
+    if (rig._instance.vrmRig) {
+      disposeVrmNpcRig(rig._instance.vrmRig);
+      rig._instance.vrmRig = null;
+    }
+    if (rig._instance.glbRig) {
+      disposeGlbRig(rig._instance.glbRig);
+      rig._instance.glbRig = null;
+    }
+  }
   if (rig._instance?.ownerId && npcRigById.get(rig._instance.ownerId) === rig) {
     npcRigById.delete(rig._instance.ownerId);
   }
@@ -1804,6 +2098,7 @@ export function createNpcDialogHandler({
     const stepList = Array.isArray(resolved.steps) ? resolved.steps.filter(Boolean) : [];
     const hasSteps = stepList.length > 0;
     const safeIdx = hasSteps ? Math.min(Math.max(0, stepIndex), stepList.length - 1) : 0;
+    const isNodeFinalStep = !hasSteps || safeIdx >= stepList.length - 1;
     const text = hasSteps
       ? stepList[safeIdx]
       : resolved.text ?? resolved.greeting ?? greeting;
@@ -1831,7 +2126,7 @@ export function createNpcDialogHandler({
         badgeColor: opt.badgeColor || '#1f3c8f',
         onSelect: (h) => {
           if (typeof opt.onSelect === 'function') {
-            opt.onSelect(h, () => openRoot(h));
+            opt.onSelect(h, () => openRoot(h, { isInitialOpen: false }));
             return;
           }
           if (opt.next && typeof opt.next === 'string' && nodeMap?.[opt.next]) {
@@ -1870,7 +2165,7 @@ export function createNpcDialogHandler({
           if (nodeKey !== rootKey) {
             replyChoices.push({
               label: '回到對話開頭',
-              onSelect: (innerH) => openRoot(innerH),
+              onSelect: (innerH) => openRoot(innerH, { isInitialOpen: false }),
             });
           }
           replyChoices.push({
@@ -1896,12 +2191,13 @@ export function createNpcDialogHandler({
       choices,
       autoOpenUrl: false,
       sourceObjectId: srcId,
+      dialogNodeId: nodeKey && isNodeFinalStep ? nodeKey : null,
     });
   };
 
-  const openRoot = (helpers) => {
+  const openRoot = (helpers, { isInitialOpen = true } = {}) => {
     const firstNode = rootKey ? rootKey : fallbackNode;
-    renderNode(firstNode, helpers, 0, [], true);
+    renderNode(firstNode, helpers, 0, [], isInitialOpen);
   };
 
   return openRoot;

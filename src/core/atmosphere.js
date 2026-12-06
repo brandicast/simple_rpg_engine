@@ -2,7 +2,12 @@
  * 動態天空、日夜太陽／月亮／星空軌跡與台北即時氣象（雲量與雨景）模擬系統
  */
 import * as THREE from 'three';
-import { canvasTex, updateThemeLightUniforms, updateThemeTimeUniform } from '../render/kit.js';
+import {
+  canvasTex,
+  updateThemeLightUniforms,
+  updateThemeTimeUniform,
+  updateThemeWeatherUniforms,
+} from '../render/kit.js';
 import { getActiveTheme } from '../render/themes/index.js';
 import { camera, envHandles, updatePostProcessAtmosphere, updateSunTarget } from './engine.js';
 import {
@@ -46,7 +51,19 @@ const GHIBLI_OIL_KEYFRAMES = [
   { h: 24.0, top: '#020238', mid: '#093286', hor: '#264f94', fog: '#16356b', sunCol: '#bcd5ff', sunInt: 1.05, hemiSky: '#4370c4', hemiGnd: '#47575e', hemiInt: 0.94, night: 1.0 },
 ];
 
+const SHINKAI_KEYFRAMES = [
+  { h: 0, top: '#050c2b', mid: '#0f2561', hor: '#274c8f', fog: '#19356b', sunCol: '#c6dcff', sunInt: 1.05, hemiSky: '#5882d1', hemiGnd: '#485970', hemiInt: 0.95, night: 1.0 },
+  { h: 5.2, top: '#13317a', mid: '#4e79c7', hor: '#ffb8aa', fog: '#b59ec4', sunCol: '#ffd0ad', sunInt: 1.24, hemiSky: '#9ec2f5', hemiGnd: '#6b6f80', hemiInt: 0.95, night: 0.56 },
+  { h: 6.8, top: '#0f5ad1', mid: '#56b4fa', hor: '#ffe3c9', fog: '#d7ebff', sunCol: '#ffe6b5', sunInt: 1.62, hemiSky: '#bae3ff', hemiGnd: '#8ba87a', hemiInt: 0.98, night: 0.10 },
+  { h: 12.0, top: '#0a4ec4', mid: '#2ea2f5', hor: '#d4f3ff', fog: '#bce4ff', sunCol: '#fff4d6', sunInt: 1.92, hemiSky: '#9ed8ff', hemiGnd: '#80a672', hemiInt: 1.04, night: 0.0 },
+  { h: 16.0, top: '#0e58c9', mid: '#43a9f5', hor: '#e3f1ff', fog: '#cbe6ff', sunCol: '#ffebc2', sunInt: 1.76, hemiSky: '#a8d9ff', hemiGnd: '#86a674', hemiInt: 1.00, night: 0.04 },
+  { h: 17.6, top: '#24347a', mid: '#c46c99', hor: '#ffb178', fog: '#e6a89a', sunCol: '#ffa36e', sunInt: 1.48, hemiSky: '#f2b8ba', hemiGnd: '#78687a', hemiInt: 0.96, night: 0.36 },
+  { h: 19.2, top: '#091645', mid: '#1d3678', hor: '#4862a1', fog: '#2a4278', sunCol: '#c6dcff', sunInt: 1.08, hemiSky: '#6890d8', hemiGnd: '#4f5e75', hemiInt: 0.95, night: 0.88 },
+  { h: 24.0, top: '#050c2b', mid: '#0f2561', hor: '#274c8f', fog: '#19356b', sunCol: '#c6dcff', sunInt: 1.05, hemiSky: '#5882d1', hemiGnd: '#485970', hemiInt: 0.95, night: 1.0 },
+];
+
 const KEYFRAME_TABLES = {
+  shinkai: SHINKAI_KEYFRAMES,
   ghibli: GHIBLI_KEYFRAMES,
   'ghibli-oil': GHIBLI_OIL_KEYFRAMES,
 };
@@ -335,9 +352,34 @@ function buildFireflies(parent) {
   parent.add(firefliesGroup);
 }
 
+function readAtmUrlParam(name) {
+  if (typeof window === 'undefined') return null;
+  try {
+    const direct = new URLSearchParams(window.location.search).get(name);
+    if (direct !== null) return direct;
+    const hash = String(window.location.hash || '');
+    const qIdx = hash.indexOf('?');
+    if (qIdx >= 0) {
+      return new URLSearchParams(hash.slice(qIdx)).get(name);
+    }
+  } catch {
+    // 忽略查詢參數解析異常
+  }
+  return null;
+}
+
 export function initAtmosphere() {
   if (initialized) return;
   initialized = true;
+
+  const urlTime = String(readAtmUrlParam('time') || '').trim().toLowerCase();
+  if (urlTime === 'live' || TIME_PRESETS[urlTime] !== undefined) {
+    timeMode = urlTime;
+  }
+  const urlWeather = String(readAtmUrlParam('weather') || '').trim().toLowerCase();
+  if (urlWeather === 'live' || WEATHER_PRESETS[urlWeather]) {
+    weatherMode = urlWeather;
+  }
 
   atmosphereGroup = new THREE.Group();
   atmosphereGroup.name = 'taipei-atmosphere';
@@ -468,6 +510,7 @@ export function updateAtmosphere(dt = 0, playerX = 0, playerZ = 0, inOutdoor = t
   atmosphereGroup.visible = Boolean(inOutdoor);
   if (!inOutdoor) {
     updateThemeLightUniforms([0.35, 0.85, 0.4], '#ffffff', 1.0);
+    updateThemeWeatherUniforms({ wetness: 0, aerialStrength: 0 });
     updatePostProcessAtmosphere({ sunVisibility: 0 });
     return { nightFactor: 0, envBrightness: 1 };
   }
@@ -539,13 +582,36 @@ export function updateAtmosphere(dt = 0, playerX = 0, playerZ = 0, inOutdoor = t
   sunLight.intensity = sunInt;
   const envBrightness = Math.max(0.45, Math.min(1, (sunInt + hemiLight.intensity) / (1.65 + 0.88)));
 
-  // 更新天空太陽散射與地平線輝光
+  // 更新天空太陽散射、地平線輝光與新海誠晴空積雲／飛機雲 uniforms
   const skySunDir = sunY > -90 ? sunDisc.position : moonDisc.position;
   skyMat.uniforms.uSunDir.value.copy(skySunDir).normalize();
   skyMat.uniforms.uSunGlowColor.value.copy(sunLight.color);
   skyMat.uniforms.uSunGlowStrength.value = (atmCfg.sunGlowStrength ?? 0.0) * (isRain ? 0.15 : isOvercast ? 0.45 : 1.0);
   skyMat.uniforms.uHorizonGlowColor.value.copy(skyMat.uniforms.horizonColor.value);
   skyMat.uniforms.uHorizonGlowStrength.value = (atmCfg.horizonGlowStrength ?? 0.0) * (isRain ? 0.2 : 1.0);
+
+  const isShinkaiSky = atmCfg.skyStyle === 'shinkai';
+  skyMat.uniforms.uShinkaiSky.value = isShinkaiSky ? 1.0 : 0.0;
+  skyMat.uniforms.uTime.value = elapsedTime;
+  const rawCover01 = Math.max(0.18, Math.min(0.96, (wx.cloudCover ?? 24) / 100));
+  skyMat.uniforms.uCloudCover.value = isRain ? 0.92 : isOvercast ? 0.72 : Math.max(0.24, Math.min(0.48, rawCover01));
+  skyMat.uniforms.uContrailStrength.value =
+    isShinkaiSky && !isRain && !isOvercast && nightFactor < 0.45 ? 0.85 : 0.0;
+
+  const isSunset = hourFloat > 16.4 && hourFloat < 18.8;
+  skyMat.uniforms.uCloudSunColor.value.set(
+    isRain ? '#95a3b5' : nightFactor > 0.6 ? '#6b84bd' : isSunset ? '#ffdbc2' : '#fffdf7'
+  );
+  skyMat.uniforms.uCloudShadowColor.value.set(
+    isRain ? '#536278' : nightFactor > 0.6 ? '#2d3b66' : isSunset ? '#8e5992' : '#6c8fd4'
+  );
+
+  const wetness = isRain ? 0.85 : isOvercast ? 0.16 : 0.06;
+  updateThemeWeatherUniforms({
+    wetness,
+    aerialColor: scene.fog.color,
+    aerialStrength: theme.toonShader?.aerialStrength ?? 0.0,
+  });
 
   // 陰影方向隨太陽／月亮位置平滑移動（保持一定仰角避免影長過度拉長）
   const activePos = sunY >= 80 ? sunDisc.position : moonDisc.position;

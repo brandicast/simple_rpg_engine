@@ -29,6 +29,7 @@
     "tool:model-builder": "node tools/model-builder/server.mjs"
   },
   "dependencies": {
+    "@pixiv/three-vrm": "^3.6.1",
     "three": "^0.170.0"
   },
   "devDependencies": {

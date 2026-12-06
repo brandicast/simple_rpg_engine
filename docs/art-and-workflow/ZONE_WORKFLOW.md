@@ -29,7 +29,7 @@
 | **次要幹道**（`width >= 9m`） | `tertiary`（`256×256`） | `y = 0.014`、`tileLength = 12` | `#434a58` 柏油底色、水溝邊帶、雙側紅線＋白邊線、對向白箭頭、中央雙黃實線 |
 | **巷弄街道**（`3m < width < 9m`） | `alley`（`256×256`） | `y = 0.012`、`tileLength = 8` | `#4e5665` 深灰柏油、單側綠色「**標線型人行道**」（`#3b9a62`＋白邊線＋行人圖示）、對側禁停紅線與中央虛線 |
 | **獨立人行道／親水步道／階梯**（`width <= 3m`） | `sidewalk`（`128×128`） | `y = 0.018`、`tileLength = 4` | `#e2d5bf` 暖米方磚格紋＋中央黃色 **導盲磚條帶** `#ecc448` |
-| **平面橋梁**（`isBridge: true`） | `bridgeDeckMat`（`128×128`） | `y = 0.14`、`tileLength = 5` | `#c9bfae` 橋面磚板橫紋＋兩側護欄邊帶 `#7f654a` |
+| **平面橋梁**（`isBridge: true`） | `bridgeDeckMat`（`128×128`） | `y = 0.024`、`tileLength = 5` | `#c9bfae` 橋面磚板橫紋＋兩側護欄邊帶 `#7f654a` |
 | **路口柏油墊片、黃網狀線與斑馬線**（`addIntersectionDetails`＋大安六大路口） | `junctionPadMat`＋`createYellowBoxMaterial()`＋`createCrosswalkMaterial()` | `y = 0.0156 / 0.0168 / 0.020` | 多路交會自動鋪設中央柏油墊片、四向幹道口鋪設台灣黃色網狀線，並於各匯入車道配置白色斑馬線與停止線 |
 
 - `buildStreetFurniture()` 另於大安區核心幹道配置黃黑緣石中央安全島、路燈與動態紅綠燈；各生活圈路口路牌亦採 `#1f3c8f`（主要幹道）／`#2f6f4f`（巷弄）高對比雙層白框路標顯示。
@@ -52,7 +52,7 @@
 
 ## 4. 按需載入省記憶體與交通接駁
 
-1. **Lazy Chunk 註冊**：於 `src/world/scene/zone-manager.js` 的 `ZONE_LOADERS` 註冊動態 `import('./data/zones/<id>.json')`；保持 `MAX_LOADED_ZONES = 2` 讓玩家離開後自動 `dispose()` 幾何／材質／貼圖與分區碰撞。
+1. **Lazy Chunk 註冊**：於 `src/world/scene/zone-manager.js` 的 `ZONE_LOADERS` 註冊動態 `import('./data/zones/<id>.json')`；保持 `MAX_LOADED_ZONES = 4` 確保相鄰生活圈同框不閃退，並於玩家離開後自動 `dispose()` 幾何／材質／貼圖與分區碰撞。
 2. **交通接駁串聯**：
    - 若該區鄰近台北捷運站，更新 `src/world/scene/data/taipei-mrt.js` 讓站點自動開放。
    - 若為高鐵、台鐵或校車／計程車接駁點，於對應車站與新地標雙向提供傳送互動選項。

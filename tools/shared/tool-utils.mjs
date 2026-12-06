@@ -9,6 +9,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { resolveGamePack } from '../../scripts/lib/game-pack-config.mjs';
+import { MRT_STATIONS } from '../../src/world/scene/data/taipei-mrt.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -74,6 +75,11 @@ export async function listProjectQuests() {
           title: String(q.title || q.id),
           category: String(q.category || 'side'),
           file,
+          objectives: Array.isArray(q.objectives)
+            ? q.objectives
+                .filter((o) => o && o.id)
+                .map((o) => ({ id: String(o.id), label: String(o.label || o.id) }))
+            : [],
         });
       }
     } catch {
@@ -81,6 +87,114 @@ export async function listProjectQuests() {
     }
   }
   return out;
+}
+
+function extractBracedBlock(source, startKey) {
+  const keyMatch = new RegExp(`\\b${startKey}\\s*:\\s*\\{`).exec(source);
+  if (!keyMatch) return '';
+  let depth = 0;
+  const openIdx = source.indexOf('{', keyMatch.index);
+  for (let i = openIdx; i < source.length; i++) {
+    if (source[i] === '{') depth++;
+    else if (source[i] === '}') {
+      depth--;
+      if (depth === 0) return source.slice(openIdx, i + 1);
+    }
+  }
+  return '';
+}
+
+function parseInteriorFloorLabels(intCode) {
+  const block = extractBracedBlock(intCode, 'floorConfigs');
+  if (!block) return {};
+  const labels = {};
+  const entryRe = /['"]?(\d+|RF)['"]?\s*:\s*\{([^}]*)\}/gi;
+  let m;
+  while ((m = entryRe.exec(block)) !== null) {
+    const key = String(m[1]).toUpperCase();
+    const labelMatch = m[2].match(/['"]?label['"]?\s*:\s*['"]([^'"]+)['"]/);
+    if (labelMatch?.[1]) {
+      labels[key] = labelMatch[1];
+    }
+  }
+  return labels;
+}
+
+export function listProjectZones() {
+  const zones = [];
+  const manifestPath = path.join(PROJECT_ROOT, 'src/world/scene/data/zones-manifest.js');
+  if (fs.existsSync(manifestPath)) {
+    const code = fs.readFileSync(manifestPath, 'utf8');
+    const matches = code.matchAll(/\{\s*id:\s*['"]([^'"]+)['"]\s*,\s*name:\s*['"]([^'"]+)['"]/g);
+    for (const m of matches) {
+      zones.push({ id: m[1], name: m[2] });
+    }
+  }
+  return zones;
+}
+
+export function listProjectRooms(pack = getActiveGamePack()) {
+  const roomMap = new Map();
+  const objectRoots = [
+    ...(pack?.objectsDir ? [pack.objectsDir] : []),
+    path.join(PROJECT_ROOT, 'src/world/objects'),
+  ];
+  for (const objectsRoot of objectRoots) {
+    if (!fs.existsSync(objectsRoot)) continue;
+    for (const objEntry of fs.readdirSync(objectsRoot, { withFileTypes: true })) {
+      if (!objEntry.isDirectory()) continue;
+      const objDir = path.join(objectsRoot, objEntry.name);
+      const idxPath = path.join(objDir, 'index.js');
+      if (!fs.existsSync(idxPath)) continue;
+      const code = fs.readFileSync(idxPath, 'utf8');
+      const id = code.match(/\bid:\s*['"]([^'"]+)['"]/)?.[1] || objEntry.name;
+      const name = code.match(/\bname:\s*['"]([^'"]+)['"]/)?.[1] || objEntry.name;
+
+      const interiorPath = path.join(objDir, 'interior.js');
+      if (fs.existsSync(interiorPath)) {
+        const intCode = fs.readFileSync(interiorPath, 'utf8');
+        const roomId = intCode.match(/\bid\s*:\s*['"]([^'"]+)['"]/)?.[1] || `${id}-interior`;
+        const roomName = intCode.match(/\bname\s*:\s*['"]([^'"]+)['"]/)?.[1] || `${name} 室內`;
+        const floors = Math.max(1, Number(intCode.match(/\bfloors\s*:\s*(\d+)/)?.[1]) || 1);
+        const hasRooftop = /\bhasRooftop\s*:\s*true\b/.test(intCode);
+        if (!roomMap.has(roomId)) {
+          roomMap.set(roomId, {
+            id: roomId,
+            name: roomName,
+            objectId: id,
+            floors,
+            hasRooftop,
+            floorLabels: parseInteriorFloorLabels(intCode),
+          });
+        }
+        continue;
+      }
+
+      const roomIdMatches = [...code.matchAll(/\broomId\s*:\s*['"]([^'"]+)['"]/g)];
+      const interiorIdMatch = code.match(/interior\s*:\s*\{[\s\S]*?\bid\s*:\s*['"]([^'"]+)['"]/);
+      const candidateRoomId = roomIdMatches[0]?.[1] || interiorIdMatch?.[1];
+      if (candidateRoomId && !roomMap.has(candidateRoomId)) {
+        roomMap.set(candidateRoomId, {
+          id: candidateRoomId,
+          name: `${name} 室內`,
+          objectId: id,
+          floors: 1,
+          hasRooftop: false,
+          floorLabels: {},
+        });
+      }
+    }
+  }
+  return [...roomMap.values()].sort((a, b) => a.id.localeCompare(b.id));
+}
+
+export function listProjectMrtStations() {
+  return MRT_STATIONS.map((s) => ({
+    id: s.id,
+    name: s.name,
+    codes: Array.isArray(s.codes) ? s.codes : [],
+    lines: Array.isArray(s.lines) ? s.lines : [],
+  }));
 }
 
 /**

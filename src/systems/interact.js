@@ -78,15 +78,32 @@ export function openDialog({
   objectName = '',
   autoOpenUrl = false,
   sourceObjectId = null,
+  dialogNodeId = null,
 }) {
   const body = String(text || '');
   const urls = extractUrls(body);
+  const prevDialog = state.dialog;
+  const resolvedSourceId = sourceObjectId ?? prevDialog?.sourceObjectId ?? null;
+  const sameSession = Boolean(
+    prevDialog && resolvedSourceId && prevDialog.sourceObjectId === resolvedSourceId
+  );
+  const visitedNodes =
+    sameSession && Array.isArray(prevDialog.visitedNodes) ? [...prevDialog.visitedNodes] : [];
+  if (typeof dialogNodeId === 'string' && dialogNodeId.trim() && !visitedNodes.includes(dialogNodeId)) {
+    visitedNodes.push(dialogNodeId);
+  }
+  const currentNodeId =
+    (typeof dialogNodeId === 'string' && dialogNodeId.trim()) ||
+    (sameSession ? prevDialog.currentNodeId || null : null);
+
   state.dialog = {
     title: title || objectName || '互動訊息',
     text: body,
     urls,
     choices: Array.isArray(choices) ? choices : [],
-    sourceObjectId: sourceObjectId ?? state.dialog?.sourceObjectId ?? null,
+    sourceObjectId: resolvedSourceId,
+    visitedNodes,
+    currentNodeId,
   };
 
   // 預設不自動開啟外部連結，等使用者看完後自行點擊開啟
@@ -106,13 +123,22 @@ export function openDialog({
 
 export function closeDialog() {
   const finishedSourceId = state.dialog?.sourceObjectId || null;
+  const visitedNodes = Array.isArray(state.dialog?.visitedNodes)
+    ? [...state.dialog.visitedNodes]
+    : [];
+  const lastNodeId =
+    state.dialog?.currentNodeId || visitedNodes[visitedNodes.length - 1] || null;
   if (finishedSourceId) {
     suppressedAutoNpcIds.add(finishedSourceId);
   }
   state.dialog = null;
   blurActiveElement();
   if (finishedSourceId) {
-    reportQuestEvent('finish_talk_npc', { npcId: finishedSourceId });
+    reportQuestEvent('finish_talk_npc', {
+      npcId: finishedSourceId,
+      visitedNodes,
+      lastNodeId,
+    });
   }
 }
 

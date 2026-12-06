@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { scene } from '../../core/engine.js';
-import { block, basic, canvasTex, flat, plane, toon } from '../../render/kit.js';
+import { ENV_LINE_OUT, block, basic, canvasTex, flat, plane, toon } from '../../render/kit.js';
 import { setStreetLightsNightFactor, updateStreetFurniture } from './street-furniture.js';
 import {
   ZONES_MANIFEST,
@@ -29,7 +29,15 @@ import {
   setZoneReplacedOsmIds,
 } from './zone-manager.js';
 
-const ALWAYS_SKIP_OSM_IDS = new Set([772602547, 1509745616, 1540952393]);
+const ALWAYS_SKIP_OSM_IDS = new Set([
+  772602547,
+  1509745616,
+  1540952393,
+  1435816507,
+  1435816519,
+  890753107,
+  1381294164,
+]);
 
 let gridHelper = null;
 let pickerOutline = null;
@@ -251,7 +259,7 @@ export function buildScene(replacedOsmIds = new Set()) {
 
   const coastPts = TAIWAN_WORLD_OUTLINE.map(([x, z]) => new THREE.Vector3(x, -0.02, z));
   const coastGeo = new THREE.BufferGeometry().setFromPoints(coastPts);
-  scene.add(new THREE.LineLoop(coastGeo, new THREE.LineBasicMaterial({ color: '#2a2c4a' })));
+  scene.add(new THREE.LineLoop(coastGeo, ENV_LINE_OUT));
 
   // 全圖不建置山峰，改以平緩綠地草坪圓斑點綴
   const meadowGeos = [];
@@ -339,7 +347,9 @@ export function updateStreaming(x, z) {
     const gz = Math.round(z / 100) * 100;
     gridHelper.position.set(gx, 0.04, gz);
   }
-  if (Math.hypot(x - lastStreamCheckX, z - lastStreamCheckZ) < 20) return;
+  const standingZone = findZoneAtPoint(x, z, 0);
+  const missingStandingZone = Boolean(standingZone && !getLoadedZoneIds().includes(standingZone.id));
+  if (!missingStandingZone && Math.hypot(x - lastStreamCheckX, z - lastStreamCheckZ) < 20) return;
   lastStreamCheckX = x;
   lastStreamCheckZ = z;
   ensureZonesNear(x, z);
