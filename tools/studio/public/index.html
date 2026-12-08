@@ -25,73 +25,123 @@
     <main class="studio-main">
       <!-- ==================== 模組 0：遊戲資料包管理 ==================== -->
       <section id="module-pack" class="module-panel">
-        <div class="layout-2col">
-          <section class="card">
-            <div class="card-head">
-              <strong>🎮 切換／建立遊戲資料包（<code>game-packs/</code>）</strong>
-            </div>
-            <div class="grid-2">
-              <label class="field">
-                <span>選擇資料包</span>
-                <select id="p-select-pack"></select>
-              </label>
-              <div class="actions-bar" style="align-self: end">
-                <button id="p-btn-switch" type="button" class="btn btn-primary">切換並重新載入資料包</button>
-              </div>
-            </div>
-            <div id="p-pack-list" class="file-list" style="margin-top: 8px"></div>
-            <hr />
-            <strong>➕ 建立新遊戲資料包骨架</strong>
-            <div class="grid-2" style="margin-top: 6px">
-              <label class="field"><span>新資料包 ID（小寫＋連字號）</span><input id="p-new-id" placeholder="例：taipei-cafe-story" /></label>
-              <label class="field"><span>遊戲名稱</span><input id="p-new-title" placeholder="例：台北咖啡故事" /></label>
-              <label class="field"><span>起始座標 X</span><input id="p-new-x" type="number" step="0.01" value="0" /></label>
-              <label class="field"><span>起始座標 Z</span><input id="p-new-z" type="number" step="0.01" value="0" /></label>
-            </div>
-            <label class="field"><span>起始生活圈名稱</span><input id="p-new-zone" value="大安區・民輝公園" /></label>
-            <div class="actions-bar">
-              <label class="chk-inline"><input id="p-new-activate" type="checkbox" checked /> 建立後立即切換啟用</label>
-              <button id="p-btn-create" type="button" class="btn btn-accent">建立新遊戲資料包</button>
-            </div>
-          </section>
+        <div class="subtabs-bar">
+          <div class="subtabs">
+            <button type="button" class="subtab-btn active" data-pack-tab="general">⚙️ 基本設定與資料包管理</button>
+            <button type="button" class="subtab-btn" data-pack-tab="transit">🚆 交通傳送解鎖規則</button>
+          </div>
+          <span class="pill" id="p-transit-summary-pill">已設 0 項規則</span>
+        </div>
 
-          <section class="card">
-            <div class="card-head">
-              <strong>⚙️ 目前資料包設定（<code>game.json</code>）</strong>
-              <button id="p-btn-save-config" type="button" class="btn btn-primary">💾 儲存 game.json + check</button>
-            </div>
-            <div class="grid-2">
-              <label class="field"><span>遊戲標題 (title)</span><input id="p-cfg-title" /></label>
-              <label class="field"><span>副標題 (subtitle)</span><input id="p-cfg-subtitle" /></label>
-              <label class="field"><span>開場歡迎標題</span><input id="p-cfg-welcome" /></label>
-              <label class="field"><span>存檔命名空間 (saveNamespace)</span><input id="p-cfg-namespace" /></label>
-            </div>
-            <label class="field"><span>開場說明文案</span><textarea id="p-cfg-desc" rows="2"></textarea></label>
-            <hr />
-            <strong>🧍 主角與出生點設定</strong>
-            <div class="grid-2" style="margin-top: 6px">
-              <label class="field"><span>預設主角模型 ID</span><select id="p-cfg-model"></select></label>
-              <label class="field"><span>起始生活圈名稱</span><input id="p-cfg-zone" /></label>
-            </div>
-            <div class="grid-2">
-              <label class="field"><span>GPS 快轉座標（緯度, 經度）</span><input id="p-cfg-gps" placeholder="25.039621, 121.535158" /></label>
-              <div class="actions-bar" style="align-self: end">
-                <button id="p-btn-gps" type="button" class="btn">GPS 轉 X,Z</button>
+        <div id="pack-tab-general" class="subtab-panel active">
+          <div class="layout-2col">
+            <section class="card">
+              <div class="card-head">
+                <strong>🎮 切換／建立遊戲資料包（<code>game-packs/</code>）</strong>
               </div>
-            </div>
-            <div class="grid-4">
-              <label class="field"><span>起點 X</span><input id="p-cfg-x" type="number" step="0.01" /></label>
-              <label class="field"><span>起點 Z</span><input id="p-cfg-z" type="number" step="0.01" /></label>
-              <label class="field"><span>面向弧度 (yaw)</span><input id="p-cfg-yaw" type="number" step="0.01" /></label>
-              <label class="field"><span>起點房間 (world / roomId)</span><input id="p-cfg-room" /></label>
-            </div>
-            <div class="grid-4">
-              <label class="field"><span>起點樓層</span><input id="p-cfg-floor" /></label>
-              <label class="field"><span>主角的家物件 ID</span><input id="p-cfg-home-obj" /></label>
-              <label class="field"><span>主角的家房間 ID</span><input id="p-cfg-home-room" /></label>
-              <label class="field"><span>主角的家名稱／預設樓層</span><div class="grid-2"><input id="p-cfg-home-name" /><input id="p-cfg-home-floor" /></div></label>
-            </div>
-          </section>
+              <div class="grid-2">
+                <label class="field">
+                  <span>選擇資料包</span>
+                  <select id="p-select-pack"></select>
+                </label>
+                <div class="actions-bar" style="align-self: end">
+                  <button id="p-btn-switch" type="button" class="btn btn-primary">切換並重新載入資料包</button>
+                </div>
+              </div>
+              <div id="p-pack-list" class="file-list" style="margin-top: 8px"></div>
+              <hr />
+              <strong>➕ 建立新遊戲資料包骨架</strong>
+              <div class="grid-2" style="margin-top: 6px">
+                <label class="field"><span>新資料包 ID（小寫＋連字號）</span><input id="p-new-id" placeholder="例：taipei-cafe-story" /></label>
+                <label class="field"><span>遊戲名稱</span><input id="p-new-title" placeholder="例：台北咖啡故事" /></label>
+                <label class="field"><span>起始座標 X</span><input id="p-new-x" type="number" step="0.01" value="0" /></label>
+                <label class="field"><span>起始座標 Z</span><input id="p-new-z" type="number" step="0.01" value="0" /></label>
+              </div>
+              <label class="field"><span>起始生活圈名稱</span><input id="p-new-zone" value="大安區・民輝公園" /></label>
+              <div class="actions-bar">
+                <label class="chk-inline"><input id="p-new-activate" type="checkbox" checked /> 建立後立即切換啟用</label>
+                <button id="p-btn-create" type="button" class="btn btn-accent">建立新遊戲資料包</button>
+              </div>
+            </section>
+
+            <section class="card">
+              <div class="card-head">
+                <strong>⚙️ 目前資料包設定（<code>game.json</code>）</strong>
+                <button id="p-btn-save-config" type="button" class="btn btn-primary">💾 儲存 game.json + check</button>
+              </div>
+              <div class="grid-2">
+                <label class="field"><span>遊戲標題 (title)</span><input id="p-cfg-title" /></label>
+                <label class="field"><span>副標題 (subtitle)</span><input id="p-cfg-subtitle" /></label>
+                <label class="field"><span>開場歡迎標題</span><input id="p-cfg-welcome" /></label>
+                <label class="field"><span>存檔命名空間 (saveNamespace)</span><input id="p-cfg-namespace" /></label>
+              </div>
+              <label class="field"><span>開場說明文案</span><textarea id="p-cfg-desc" rows="2"></textarea></label>
+              <hr />
+              <strong>🧍 主角與出生點設定</strong>
+              <div class="grid-2" style="margin-top: 6px">
+                <label class="field"><span>預設主角模型 ID</span><select id="p-cfg-model"></select></label>
+                <label class="field"><span>起始生活圈名稱</span><input id="p-cfg-zone" /></label>
+              </div>
+              <div class="grid-2">
+                <label class="field"><span>GPS 快轉座標（緯度, 經度）</span><input id="p-cfg-gps" placeholder="25.039621, 121.535158" /></label>
+                <div class="actions-bar" style="align-self: end">
+                  <button id="p-btn-gps" type="button" class="btn">GPS 轉 X,Z</button>
+                </div>
+              </div>
+              <div class="grid-4">
+                <label class="field"><span>起點 X</span><input id="p-cfg-x" type="number" step="0.01" /></label>
+                <label class="field"><span>起點 Z</span><input id="p-cfg-z" type="number" step="0.01" /></label>
+                <label class="field"><span>面向弧度 (yaw)</span><input id="p-cfg-yaw" type="number" step="0.01" /></label>
+                <label class="field"><span>起點房間 (world / roomId)</span><input id="p-cfg-room" /></label>
+              </div>
+              <div class="grid-4">
+                <label class="field"><span>起點樓層</span><input id="p-cfg-floor" /></label>
+                <label class="field"><span>主角的家物件 ID</span><input id="p-cfg-home-obj" /></label>
+                <label class="field"><span>主角的家房間 ID</span><input id="p-cfg-home-room" /></label>
+                <label class="field"><span>主角的家名稱／預設樓層</span><div class="grid-2"><input id="p-cfg-home-name" /><input id="p-cfg-home-floor" /></div></label>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <div id="pack-tab-transit" class="subtab-panel">
+          <div class="layout-quest">
+            <section class="card">
+              <div class="card-head">
+                <strong>🗺️ 目的地與交通站點</strong>
+              </div>
+              <p class="subtitle" style="margin: 0 0 8px">
+                生活圈規則會套用至該區內全部捷運、高鐵、計程車、公車與景點傳送；單一捷運／公車站牌可選填覆寫。
+              </p>
+              <div id="p-transit-list" class="quest-list"></div>
+            </section>
+            <section class="card">
+              <div class="card-head">
+                <strong id="p-transit-editor-title">🚆 請從左側選擇生活圈或交通站點</strong>
+                <div class="row-actions">
+                  <button id="p-btn-clear-transit" type="button" class="btn btn-sm">清除本項目規則</button>
+                  <button id="p-btn-save-transit" type="button" class="btn btn-primary">💾 儲存交通解鎖規則 + check</button>
+                </div>
+              </div>
+              <div id="p-transit-editor" class="quest-form" style="display: none">
+                <div id="p-transit-info" class="file-item"></div>
+                <label class="field">
+                  <span>前置任務條件判定</span>
+                  <select id="p-transit-match">
+                    <option value="all">須全部完成所選前置任務（AND）</option>
+                    <option value="any">完成任一所選前置任務即可開放（OR）</option>
+                  </select>
+                </label>
+                <div class="field">
+                  <span>前置任務（勾選後儲存；未勾選任何任務代表開放自由傳送，未開放項目將於遊戲中完全隱藏）</span>
+                  <div id="p-transit-quests" class="chip-grid" style="max-height: 280px"></div>
+                </div>
+              </div>
+              <div id="p-transit-empty" class="subtitle" style="padding: 18px 0">
+                請由左側挑選生活圈或個別捷運／公車站點，設定須完成的前置任務。
+              </div>
+            </section>
+          </div>
         </div>
       </section>
       <!-- ==================== 模組 1：NPC 管理 ==================== -->
@@ -563,7 +613,7 @@
       <section id="module-quests" class="module-panel">
         <div class="subtabs-bar">
           <div class="row-actions">
-            <strong>任務編輯器（讀寫 <code>src/world/quests/*.js</code>）</strong>
+            <strong>任務編輯器（讀寫 <code>&lt;pack&gt;/quests/*.json</code>）</strong>
           </div>
           <div class="row-actions">
             <button id="btn-q-reload" type="button" class="btn">重新讀取專案</button>
@@ -577,7 +627,7 @@
           <aside class="sidebar">
             <section class="card">
               <label class="field">
-                <span>任務資料包（<code>src/world/quests/</code>）</span>
+                <span>任務資料包（<code>&lt;pack&gt;/quests/</code>）</span>
                 <select id="q-select-pack"></select>
               </label>
               <div class="row-actions">

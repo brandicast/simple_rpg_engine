@@ -14,6 +14,9 @@ import {
   writeGameJson,
 } from '../../scripts/lib/game-pack-config.mjs';
 import { projectLatLonToWorld } from '../../src/world/npc-appearance-parser.js';
+import { getBuiltinBusStops } from '../../src/world/scene/data/bus-network.js';
+import { getActiveMrtStations } from '../../src/world/scene/data/taipei-mrt.js';
+import { ZONES_MANIFEST, findZoneAtPoint } from '../../src/world/scene/data/zones-manifest.js';
 import { createBatchNpcApiHandler } from '../batch-npc-importer/server.mjs';
 import { createModelBuilderApiHandler } from '../model-builder/server.mjs';
 import { createQuestEditorApiHandler } from '../quest-editor/server.mjs';
@@ -76,7 +79,55 @@ function collectPackEditorMeta(pack) {
     }
   }
 
-  return { playerModels, objects, rooms };
+  const quests = [];
+  if (pack?.questsDir && fs.existsSync(pack.questsDir)) {
+    const files = fs
+      .readdirSync(pack.questsDir)
+      .filter((f) => f.endsWith('.json') && !f.startsWith('.'))
+      .sort((a, b) => a.localeCompare(b));
+    for (const file of files) {
+      try {
+        const parsed = JSON.parse(
+          fs.readFileSync(path.join(pack.questsDir, file), 'utf8').replace(/^\uFEFF/, '')
+        );
+        const list = Array.isArray(parsed) ? parsed : [parsed];
+        for (const q of list) {
+          if (!q?.id) continue;
+          quests.push({
+            id: String(q.id).trim(),
+            title: String(q.title || q.id).trim(),
+            category: String(q.category || 'side').trim(),
+          });
+        }
+      } catch {
+        // 忽略格式異常之任務檔
+      }
+    }
+  }
+
+  const transitMeta = {
+    zones: ZONES_MANIFEST.map((z) => ({
+      id: z.id,
+      name: z.name,
+      shortName: z.shortName || z.name,
+    })),
+    mrtStations: getActiveMrtStations().map((st) => ({
+      key: `mrt:${st.id}`,
+      id: st.id,
+      name: st.name,
+      codes: st.codes || [],
+      zoneId: findZoneAtPoint(st.pos[0], st.pos[1], 40)?.id || null,
+    })),
+    busStops: getBuiltinBusStops().map((s) => ({
+      key: `bus:${s.id}`,
+      id: s.id,
+      name: s.name,
+      districtLabel: s.districtLabel || '',
+      zoneId: findZoneAtPoint(s.pos[0], s.pos[1], 40)?.id || null,
+    })),
+  };
+
+  return { playerModels, objects, rooms, quests, transitMeta };
 }
 
 function buildPackSummaryPayload() {

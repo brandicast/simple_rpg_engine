@@ -2,6 +2,7 @@
  * 任務系統執行引擎：處理任務解鎖、接取、目標進度追蹤、完成判定與 localStorage 持久化
  */
 import { getSaveNamespace } from '../core/game-config.js';
+import { isTaiwanLatLonPair, projectLatLonToWorld } from '../world/npc-appearance-parser.js';
 import { discoverQuests, registeredQuests } from '../world/quests/index.js';
 
 const QUEST_STORAGE_KEY = `${getSaveNamespace()}.quests.v1`;
@@ -121,6 +122,10 @@ function syncAutoAcceptQuests() {
 
 export function setQuestToastHandler(fn) {
   toastHandler = typeof fn === 'function' ? fn : null;
+}
+
+export function emitQuestToast(message, kind = 'info') {
+  emitToast(message, kind);
 }
 
 export function subscribeQuests(fn) {
@@ -273,6 +278,25 @@ export function progressQuestObjective(questId, objId, amount = 1) {
   return true;
 }
 
+function resolveVisitCoordsTarget(obj) {
+  if (!obj) return null;
+  if (Array.isArray(obj.coords) && obj.coords.length >= 2) {
+    const c0 = Number(obj.coords[0]);
+    const c1 = Number(obj.coords[1]);
+    if (Number.isFinite(c0) && Number.isFinite(c1)) {
+      return isTaiwanLatLonPair(c0, c1) ? projectLatLonToWorld(c0, c1) : [c0, c1];
+    }
+  }
+  if (Array.isArray(obj.latlon) && obj.latlon.length >= 2) {
+    const l0 = Number(obj.latlon[0]);
+    const l1 = Number(obj.latlon[1]);
+    if (Number.isFinite(l0) && Number.isFinite(l1)) {
+      return projectLatLonToWorld(l0, l1);
+    }
+  }
+  return null;
+}
+
 function matchesObjective(obj, eventType, payload) {
   if (!obj) return false;
   switch (eventType) {
@@ -316,9 +340,12 @@ function matchesObjective(obj, eventType, payload) {
       return false;
     }
     case 'position': {
-      if (obj.type === 'visit_coords' && Array.isArray(obj.coords)) {
+      if (obj.type === 'visit_coords') {
+        if (payload.roomId && payload.roomId !== 'world') return false;
+        const target = resolveVisitCoordsTarget(obj);
+        if (!target) return false;
         const radius = Number(obj.radius) || 10;
-        const dist = Math.hypot((payload.x ?? 0) - obj.coords[0], (payload.z ?? 0) - obj.coords[1]);
+        const dist = Math.hypot((payload.x ?? 0) - target[0], (payload.z ?? 0) - target[1]);
         return dist <= radius;
       }
       if (obj.type === 'visit_zone') {
@@ -446,14 +473,19 @@ export function getQuestSnapshot() {
 
   completed.sort((a, b) => String(b.completedAt || '').localeCompare(String(a.completedAt || '')));
 
+  const total = registeredQuests.length;
+  const allCompleted = total > 0 && completed.length >= total;
+
   return {
     active,
     completed,
     available,
+    allCompleted,
     counts: {
       active: active.length,
       completed: completed.length,
       available: available.length,
+      total,
     },
   };
 }

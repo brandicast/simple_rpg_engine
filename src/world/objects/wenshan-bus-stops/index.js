@@ -7,70 +7,9 @@ import { scene } from '../../../core/engine.js';
 import { polyC } from '../../../core/collision.js';
 import { basic, block, canvasTex, flat, plane } from '../../../render/kit.js';
 import { defineObject } from '../../registry.js';
-import { openBusTransferDialog, registerBusStops } from '../../scene/data/bus-network.js';
+import { BUILTIN_BUS_STOPS, openBusTransferDialog, registerBusStops } from '../../scene/data/bus-network.js';
 
-const BUS_STOPS = [
-  {
-    id: 'bus-zoo',
-    name: '動物園前公車站',
-    district: 'wenshan',
-    districtLabel: '文山區',
-    pos: [4616, 4526],
-    standPos: [4616, 4529.5],
-    yaw: 0,
-    sub: '臺北市立動物園大門前｜棕線／綠線公車起站',
-  },
-  {
-    id: 'bus-nccu-gate',
-    name: '政大門口公車站',
-    district: 'wenshan',
-    districtLabel: '文山區',
-    pos: [4124, 5790],
-    standPos: [4124, 5793.5],
-    yaw: 0,
-    sub: '指南路二段・國立政治大學校門前',
-  },
-  {
-    id: 'bus-nccu-es',
-    name: '政大實小公車站',
-    district: 'wenshan',
-    districtLabel: '文山區',
-    pos: [4534.5, 6088],
-    standPos: [4536.8, 6088],
-    yaw: Math.PI / 2,
-    sub: '指南路三段・政大實小／北政國中／清溪綠地',
-  },
-  {
-    id: 'bus-nccu-ahs',
-    name: '政大附中公車站',
-    district: 'wenshan',
-    districtLabel: '文山區',
-    pos: [5035, 5833],
-    standPos: [5036.8, 5835.6],
-    yaw: 0.6,
-    sub: '政大三街・政大附中校門前',
-  },
-  {
-    id: 'bus-wanxing-es',
-    name: '萬興國小公車站',
-    district: 'wenshan',
-    districtLabel: '文山區',
-    pos: [4209.8, 5558.5],
-    standPos: [4212.0, 5558.5],
-    yaw: Math.PI / 2,
-    sub: '秀明路二段114號・萬興國小正門旁',
-  },
-  {
-    id: 'bus-dacheng-hs',
-    name: '大誠高中公車站',
-    district: 'wenshan',
-    districtLabel: '文山區',
-    pos: [4223.2, 5476.7],
-    standPos: [4221.0, 5476.7],
-    yaw: -Math.PI / 2,
-    sub: '秀明路二段175號前・大誠高中入口',
-  },
-];
+const BUS_STOPS = BUILTIN_BUS_STOPS.filter((s) => s.district === 'wenshan');
 
 registerBusStops(BUS_STOPS);
 

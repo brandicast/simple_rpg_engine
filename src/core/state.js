@@ -41,6 +41,7 @@ export const state = {
   dialog: null, // { title, text } | null
   boundaryHitAt: 0,
   gameStarted: false,
+  celebrating: false,
   input: {
     isTouchDevice: false,
     mobileMode: false,

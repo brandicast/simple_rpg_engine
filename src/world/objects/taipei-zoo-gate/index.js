@@ -265,6 +265,7 @@ export default defineObject({
               sub: '步行約 550 公尺｜搭「貓纜之眼」水晶車廂眺望山景',
               badge: '纜車',
               badgeColor: '#2fc4ae',
+              transitTarget: { x: 4146, z: 4824, zoneId: 'taipei-zoo' },
               onSelect: () => {
                 closeDialog();
                 teleport(4146, 4824, { transitionLabel: '前往｜貓空纜車動物園站' });
@@ -275,6 +276,7 @@ export default defineObject({
               sub: '搭台北捷運前往台北車站、政治大學或大安區',
               badge: 'BR01',
               badgeColor: '#c48c31',
+              transitTarget: { x: 4534.1, z: 4570.4, zoneId: 'taipei-zoo', stationId: 'mrt:taipei-zoo' },
               onSelect: () => {
                 closeDialog();
                 teleport(4534.1, 4570.4, { transitionLabel: '前往｜捷運動物園站' });

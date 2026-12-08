@@ -241,6 +241,7 @@ export default defineObject({
               sub: '參觀《重返伊甸園》壁畫、大貓熊與長頸鹿迎賓廣場',
               badge: '動物園',
               badgeColor: '#5a7f61',
+              transitTarget: { x: 4636, z: 4541, zoneId: 'taipei-zoo' },
               onSelect: () => {
                 closeDialog();
                 teleport(4636, 4541, { transitionLabel: '前往｜臺北市立動物園大門' });
@@ -251,6 +252,7 @@ export default defineObject({
               sub: '搭台北捷運前往台北車站、政治大學或大安區',
               badge: 'BR01',
               badgeColor: '#c48c31',
+              transitTarget: { x: 4534.1, z: 4570.4, zoneId: 'taipei-zoo', stationId: 'mrt:taipei-zoo' },
               onSelect: () => {
                 closeDialog();
                 teleport(4534.1, 4570.4, { transitionLabel: '前往｜捷運動物園站' });

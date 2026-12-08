@@ -142,12 +142,14 @@ export default defineObject({
         openDialog({
           title: '屏科大校門｜計程車招呼站',
           text: '計程車司機已準備好載您回到高鐵左營站轉乘台灣高鐵！',
+          emptyTransitText: '計程車招呼站：目前前往高鐵左營站的接駁尚未開放（請先完成相關前置任務）。',
           choices: [
             {
               label: '高雄高鐵站（左營站計程車等待區）',
               sub: '經國道返回高鐵左營站，可轉乘高鐵北上台中／台北',
               badge: 'TAXI',
               badgeColor: '#ffd000',
+              transitTarget: { x: -3000, z: 25115, zoneId: 'kaohsiung-hsr' },
               onSelect: () => {
                 closeDialog?.();
                 teleport?.(-3000, 25115, {

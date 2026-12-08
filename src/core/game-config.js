@@ -40,6 +40,10 @@ export const GAME_CONFIG = gameConfig || {
     pitch: 0.4,
     distance: 13.5,
   },
+  transitLocks: {
+    zones: {},
+    stations: {},
+  },
 };
 
 export function getSaveNamespace() {
@@ -69,4 +73,8 @@ export function getDefaultCameraConfig() {
 
 export function getScreenshotPrefix() {
   return GAME_CONFIG.screenshotPrefix || GAME_CONFIG.id || 'game-world';
+}
+
+export function getTransitLocksConfig() {
+  return GAME_CONFIG.transitLocks || { zones: {}, stations: {} };
 }

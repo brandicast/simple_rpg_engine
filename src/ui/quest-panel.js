@@ -44,7 +44,7 @@ function formatShortTime(iso) {
   }
 }
 
-export function createQuestPanel(parentEl) {
+export function createQuestPanel(parentEl, { onOpenVictory } = {}) {
   const panel = document.createElement('div');
   panel.className = 'hud-card hud-quest-panel';
   panel.id = 'hud-quest-panel';
@@ -71,6 +71,9 @@ export function createQuestPanel(parentEl) {
     </div>
     <div class="quest-body" id="quest-panel-body">
       <div class="quest-available-banner" id="quest-available-banner" style="display: none"></div>
+      <button type="button" class="quest-available-banner quest-victory-banner" id="quest-victory-banner" style="display: none">
+        🎉 全任務達成！點此觀看通關歡呼／重新開始
+      </button>
       <div class="quest-tabs" id="quest-tabs">
         <button type="button" class="quest-tab active" data-tab="active">進行中 (0)</button>
         <button type="button" class="quest-tab" data-tab="completed">已完成 (0)</button>
@@ -85,6 +88,7 @@ export function createQuestPanel(parentEl) {
   const toggleBtn = panel.querySelector('#btn-toggle-quest-panel');
   const summaryPill = panel.querySelector('#quest-summary-pill');
   const availableBannerEl = panel.querySelector('#quest-available-banner');
+  const victoryBannerEl = panel.querySelector('#quest-victory-banner');
   const bodyEl = panel.querySelector('#quest-panel-body');
   const tabsEl = panel.querySelector('#quest-tabs');
   const listEl = panel.querySelector('#quest-list');
@@ -106,6 +110,11 @@ export function createQuestPanel(parentEl) {
   headerEl.addEventListener('click', (e) => {
     if (e.target === toggleBtn) return;
     toggleCollapsed();
+  });
+
+  victoryBannerEl?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    onOpenVictory?.();
   });
 
   tabsEl.addEventListener('click', (e) => {
@@ -199,6 +208,9 @@ export function createQuestPanel(parentEl) {
       availableBannerEl.style.display = 'none';
       availableBannerEl.textContent = '';
     }
+    if (victoryBannerEl) {
+      victoryBannerEl.style.display = snapshot.allCompleted && counts.available === 0 ? 'block' : 'none';
+    }
 
     tabsEl.querySelectorAll('.quest-tab').forEach((btn) => {
       const tab = btn.dataset.tab;
@@ -243,7 +255,7 @@ export function createQuestPanel(parentEl) {
 
   return {
     update() {
-      panel.style.display = state.gameStarted ? 'flex' : 'none';
+      panel.style.display = state.gameStarted && !state.celebrating ? 'flex' : 'none';
     },
     showToast,
     refresh() {

@@ -75,6 +75,7 @@ export function createHud({
   onGetLoadedZoneIds,
   onTogglePickBuilding,
   onOpenStartOverlay,
+  onOpenVictory,
 }) {
   const hud = document.getElementById('hud');
   hud.innerHTML = '';
@@ -591,7 +592,7 @@ export function createHud({
     onCloseDialog,
   });
 
-  const questPanel = createQuestPanel(hud);
+  const questPanel = createQuestPanel(hud, { onOpenVictory });
   setQuestToastHandler((msg, kind) => questPanel.showToast(msg, kind));
 
   // 行動裝置全螢幕切換浮動按鈕（非獨立 PWA 且遊戲開始後顯示）

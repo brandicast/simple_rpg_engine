@@ -143,7 +143,7 @@ export function createTouchControls(parentEl, { onInteract, onCloseDialog } = {}
 
   return {
     update() {
-      const active = Boolean(state.input?.mobileMode && state.gameStarted);
+      const active = Boolean(state.input?.mobileMode && state.gameStarted && !state.celebrating);
       wrap.style.display = active ? 'flex' : 'none';
       if (typeof document !== 'undefined') {
         document.body.classList.toggle('mobile-mode', active);

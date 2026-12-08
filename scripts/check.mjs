@@ -173,7 +173,7 @@ function checkPackGameJson() {
   }
 }
 
-function checkPackQuests(dialogNodesByNpcId = new Map()) {
+function checkPackQuests(dialogNodesByNpcId = new Map(), packQuestIds = new Set()) {
   if (!fs.existsSync(activePack.questsDir)) return 0;
   let questCount = 0;
   const files = fs
@@ -191,6 +191,7 @@ function checkPackQuests(dialogNodesByNpcId = new Map()) {
           errors.push(`[pack-quest:${file}] 任務項目缺少 id`);
           continue;
         }
+        packQuestIds.add(String(q.id).trim());
         questCount++;
 
         const giverNode = String(q.giverDialogNode || '').trim();
@@ -226,6 +227,36 @@ function checkPackQuests(dialogNodesByNpcId = new Map()) {
   return questCount;
 }
 
+function checkPackTransitLocks(packQuestIds) {
+  if (activePack.mode === 'standalone' || !activePack.gameJsonPath || !fs.existsSync(activePack.gameJsonPath)) {
+    return;
+  }
+  try {
+    const cfg = JSON.parse(fs.readFileSync(activePack.gameJsonPath, 'utf8').replace(/^\uFEFF/, ''));
+    const locks = cfg?.transitLocks;
+    if (!locks || typeof locks !== 'object') return;
+    for (const [scopeKey, section] of [
+      ['zones', locks.zones],
+      ['stations', locks.stations],
+    ]) {
+      if (!section || typeof section !== 'object') continue;
+      for (const [targetKey, rule] of Object.entries(section)) {
+        const reqs = Array.isArray(rule?.requireQuests) ? rule.requireQuests : [];
+        for (const qId of reqs) {
+          const cleanId = String(qId || '').trim();
+          if (cleanId && !packQuestIds.has(cleanId)) {
+            errors.push(
+              `[game-pack:${activePack.id}] transitLocks.${scopeKey}["${targetKey}"] 參照了不存在的任務 "${cleanId}"`
+            );
+          }
+        }
+      }
+    }
+  } catch {
+    // game.json 格式錯誤已由 checkPackGameJson() 回報
+  }
+}
+
 checkPackGameJson();
 const sharedObjectCount = checkCollection(path.join(root, 'src/world/objects'), 'engine-object');
 const sharedPlayerCount = checkCollection(path.join(root, 'src/actors/player-models'), 'engine-player');
@@ -238,7 +269,11 @@ const packNpcCount = isStandalone
   ? 0
   : checkNpcDistricts(activePack.npcsDir, { optional: true, dialogNodesByNpcId });
 const packPlayerCount = isStandalone ? 0 : checkCollection(activePack.playerModelsDir, 'pack-player', { optional: true });
-const packQuestCount = isStandalone ? 0 : checkPackQuests(dialogNodesByNpcId);
+const packQuestIds = new Set();
+const packQuestCount = isStandalone ? 0 : checkPackQuests(dialogNodesByNpcId, packQuestIds);
+if (!isStandalone) {
+  checkPackTransitLocks(packQuestIds);
+}
 
 if (errors.length > 0) {
   console.error(`檢查失敗（共 ${errors.length} 項錯誤）：`);

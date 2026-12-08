@@ -17,6 +17,7 @@ import {
   progressQuestObjective,
   reportQuestEvent,
 } from './quests.js';
+import { filterUnlockedTransitChoices } from './transit-locks.js';
 
 const URL_REGEX = /https?:\/\/[A-Za-z0-9\-._~:/?#[\]@!$&'()*+,;=%]+/gi;
 const TRAILING_PUNCT = /[.,!?;:)]+$/;
@@ -79,8 +80,21 @@ export function openDialog({
   autoOpenUrl = false,
   sourceObjectId = null,
   dialogNodeId = null,
+  emptyTransitText = '',
+  bypassTransitLocks = false,
 }) {
-  const body = String(text || '');
+  const {
+    choices: filteredChoices,
+    hiddenCount,
+    hadTransitChoices,
+  } = filterUnlockedTransitChoices(choices, {
+    bypassLocks: Boolean(bypassTransitLocks),
+  });
+  let body = String(text || '');
+  if (hadTransitChoices && hiddenCount > 0 && filteredChoices.length === 0) {
+    const fallbackNotice = String(emptyTransitText || '').trim();
+    body = fallbackNotice || `${body}\n\n（目前尚無已開放可前往的交通目的地，請先完成相關前置任務。）`;
+  }
   const urls = extractUrls(body);
   const prevDialog = state.dialog;
   const resolvedSourceId = sourceObjectId ?? prevDialog?.sourceObjectId ?? null;
@@ -100,7 +114,7 @@ export function openDialog({
     title: title || objectName || '互動訊息',
     text: body,
     urls,
-    choices: Array.isArray(choices) ? choices : [],
+    choices: filteredChoices,
     sourceObjectId: resolvedSourceId,
     visitedNodes,
     currentNodeId,
@@ -233,7 +247,7 @@ export function suppressAutoNpcNear(x, z, extraRadius = 1.0) {
 }
 
 export function updateInteractions() {
-  if (!state.gameStarted) {
+  if (!state.gameStarted || state.celebrating) {
     state.activeInteraction = null;
     return;
   }

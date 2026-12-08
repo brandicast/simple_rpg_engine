@@ -4,13 +4,55 @@
  * 每次修改可執行 `npm run bump-version -- <tag> "<摘要>"` 自動依當日日期遞增修訂次數
  */
 export const APP_VERSION = {
-  "version": "v2026.12.06-r05+add-panda-archetype",
-  "shortVersion": "v2026.12.06-r05",
-  "date": "2026-12-06",
-  "revision": 5,
-  "tag": "add-panda-archetype",
-  "summary": "新增熊貓（panda）動物種類並整合 giant-panda.glb 模型與工坊選項",
+  "version": "v2026.12.09-r02+victory-cheer-screen",
+  "shortVersion": "v2026.12.09-r02",
+  "date": "2026-12-09",
+  "revision": 2,
+  "tag": "victory-cheer-screen",
+  "summary": "新增全任務完成主角歡呼通關畫面與重新開始／繼續探索選項",
   "history": [
+    {
+      "version": "v2026.12.09-r02+victory-cheer-screen",
+      "date": "2026-12-09",
+      "revision": 2,
+      "tag": "victory-cheer-screen",
+      "summary": "新增全任務完成主角歡呼通關畫面與重新開始／繼續探索選項"
+    },
+    {
+      "version": "v2026.12.09-r01+sync-inbox-multiregion-gps",
+      "date": "2026-12-09",
+      "revision": 1,
+      "tag": "sync-inbox-multiregion-gps",
+      "summary": "修正 sync-inbox.mjs 改用多區原點 projectLatLonToWorld，修復台中／高屏 NPC 經緯度超界問題"
+    },
+    {
+      "version": "v2026.12.08-r04+tunghai-transit-stands",
+      "date": "2026-12-08",
+      "revision": 4,
+      "tag": "tunghai-transit-stands",
+      "summary": "新增東海大學校門計程車／公車招呼站與東海乳品小棧雙向接駁傳送站"
+    },
+    {
+      "version": "v2026.12.08-r03+transit-quest-locks",
+      "date": "2026-12-08",
+      "revision": 3,
+      "tag": "transit-quest-locks",
+      "summary": "新增交通傳送前置任務解鎖系統（生活圈為主＋捷運／公車單站覆寫、未開放隱藏）與整合工坊設定介面"
+    },
+    {
+      "version": "v2026.12.08-r02+visit-coords-gps",
+      "date": "2026-12-08",
+      "revision": 2,
+      "tag": "visit-coords-gps",
+      "summary": "修正任務 visit_coords 支援 GPS 經緯度自動換算與防室內誤觸，並更新探索化南新村座標"
+    },
+    {
+      "version": "v2026.12.08-r01+tools-pack-path-labels",
+      "date": "2026-12-08",
+      "revision": 1,
+      "tag": "tools-pack-path-labels",
+      "summary": "更新工坊任務編輯器與批次 NPC 匯入頁面之舊路徑文案為資料包路徑"
+    },
     {
       "version": "v2026.12.06-r05+add-panda-archetype",
       "date": "2026-12-06",
@@ -178,48 +220,6 @@ export const APP_VERSION = {
       "revision": 12,
       "tag": "fix-mobile-viewport-layout",
       "summary": "修正行動裝置自動橫向旋轉時 inset 覆寫位移與 visualViewport 安全區對齊問題"
-    },
-    {
-      "version": "v2026.11.29-r11+xiuming-dacheng-wanxing-boundary",
-      "date": "2026-11-29",
-      "revision": 11,
-      "tag": "xiuming-dacheng-wanxing-boundary",
-      "summary": "校正秀明路・大誠高中・萬興國小實景模型與公車站座標，重劃分區與校園合理邊界"
-    },
-    {
-      "version": "v2026.11.29-r10+npc-appear-after-quests",
-      "date": "2026-11-29",
-      "revision": 10,
-      "tag": "npc-appear-after-quests",
-      "summary": "支援 NPC 綁定前置任務出現條件（appearAfterQuests），並同步更新整合工坊、批次 CSV 與建模工具"
-    },
-    {
-      "version": "v2026.11.29-r09+hide-default-space-label",
-      "date": "2026-11-29",
-      "revision": 9,
-      "tag": "hide-default-space-label",
-      "summary": "隱藏所有大樓進入樓層選單中的 Default 空間字樣"
-    },
-    {
-      "version": "v2026.11.29-r08+auto-building-size-by-floors",
-      "date": "2026-11-29",
-      "revision": 8,
-      "tag": "auto-building-size-by-floors",
-      "summary": "建築外觀尺寸全面改由 OSM 與 interior.floors 自動調整，並將秀明托兒所更新為 4 樓層住家大樓"
-    },
-    {
-      "version": "v2026.11.29-r07+bus-network-same-district-review",
-      "date": "2026-11-29",
-      "revision": 7,
-      "tag": "bus-network-same-district-review",
-      "summary": "建立同行政區公車站共用接駁網路，並修正萬興國小與政大附中公車站座標碰撞與互動範圍"
-    },
-    {
-      "version": "v2026.11.29-r06+quest-npc-giver-unlock",
-      "date": "2026-11-29",
-      "revision": 6,
-      "tag": "quest-npc-giver-unlock",
-      "summary": "非自動接取任務改為與發佈 NPC 說完話後才出現於任務面板，畫面僅顯示可接數量而不直接列出未接任務"
     }
   ]
 };

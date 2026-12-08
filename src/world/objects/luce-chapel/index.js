@@ -593,13 +593,25 @@ export default defineObject({
             '四片金黃琉璃菱形面磚雙曲拋物面薄殼向上收束至 19 公尺高的頂脊，彼此以四道高挑天窗玻璃採光肋隔開，頂端豎立青銅十字架，前方即是開闊的文理大道與路思義草坪。',
           choices: [
             {
-              label: '前往東海大學・台灣大道校門',
-              sub: '校園巡禮｜漫步文理大道與東海校門廣場',
+              label: '前往東海大學・台灣大道校門（計程車／公車招呼站）',
+              sub: '校園巡禮｜漫步文理大道前往東海校門招呼站',
               badge: '校門',
               badgeColor: '#2f6f4f',
+              transitTarget: { x: -4323.2, z: 8092.0, zoneId: 'tunghai' },
               onSelect: () => {
                 closeDialog();
-                teleport(-4336, 8095, { transitionLabel: '校園巡禮｜前往東海大學校門' });
+                teleport(-4323.2, 8092.0, { transitionLabel: '校園巡禮｜前往東海大學校門' });
+              },
+            },
+            {
+              label: '前往東海大學・乳品小棧',
+              sub: '品嚐東海牧場鮮乳與實習冰淇淋（站點可雙向接駁返回）',
+              badge: '乳品',
+              badgeColor: '#2fc4ae',
+              transitTarget: { x: -4067.7, z: 8385.9, zoneId: 'tunghai' },
+              onSelect: () => {
+                closeDialog();
+                teleport(-4067.7, 8385.9, { transitionLabel: '校園巡禮｜前往東海乳品小棧' });
               },
             },
             {
@@ -607,6 +619,7 @@ export default defineObject({
               sub: '由教堂旁計程車招呼站出發，直達高鐵台中站轉乘台灣高鐵',
               badge: 'TAXI',
               badgeColor: '#e8a800',
+              transitTarget: { x: -3007, z: 15915, zoneId: 'taichung-hsr' },
               onSelect: () => {
                 closeDialog();
                 teleport(-3007, 15915, { transitionLabel: '搭乘計程車｜東海大學 ➔ 高鐵台中站' });
@@ -627,16 +640,40 @@ export default defineObject({
           title: '東海大學｜計程車招呼站',
           text:
             '位於路思義教堂草坪東側的校園計程車招呼站。\n' +
-            '可由此搭乘台灣小黃計程車沿台74線／台灣大道返回臺中烏日「高鐵台中站」，再轉乘高鐵北上台北車站。',
+            '可由此搭乘台灣小黃計程車沿台74線／台灣大道返回臺中烏日「高鐵台中站」，或接駁至東海校門與乳品小棧：',
+          emptyTransitText: '位於路思義教堂草坪東側的校園計程車招呼站，目前尚無已開放可前往的目的地（請先完成相關前置任務）。',
           choices: [
             {
               label: '搭計程車返回高鐵台中站',
               sub: '直達高鐵台中站排班乘車區（[-3007, 15915]）',
               badge: 'TAXI',
               badgeColor: '#e8a800',
+              transitTarget: { x: -3007, z: 15915, zoneId: 'taichung-hsr' },
               onSelect: () => {
                 closeDialog();
                 teleport(-3007, 15915, { transitionLabel: '搭乘計程車｜東海大學 ➔ 高鐵台中站' });
+              },
+            },
+            {
+              label: '前往東海大學・台灣大道校門（計程車／公車招呼站）',
+              sub: '前往東海大學正門計程車／公車招呼站',
+              badge: '校門',
+              badgeColor: '#2f6f4f',
+              transitTarget: { x: -4323.2, z: 8092.0, zoneId: 'tunghai' },
+              onSelect: () => {
+                closeDialog();
+                teleport(-4323.2, 8092.0, { transitionLabel: '校園接駁｜路思義教堂 ➔ 東海大學校門' });
+              },
+            },
+            {
+              label: '前往東海大學・乳品小棧',
+              sub: '前往東海大學乳品小棧接駁站',
+              badge: '乳品',
+              badgeColor: '#2fc4ae',
+              transitTarget: { x: -4067.7, z: 8385.9, zoneId: 'tunghai' },
+              onSelect: () => {
+                closeDialog();
+                teleport(-4067.7, 8385.9, { transitionLabel: '校園接駁｜路思義教堂 ➔ 東海乳品小棧' });
               },
             },
           ],

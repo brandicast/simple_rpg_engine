@@ -1259,6 +1259,21 @@ body.god-mode .hud-quest-panel {
   line-height: 1.35;
 }
 
+.quest-victory-banner {
+  cursor: pointer;
+  width: 100%;
+  text-align: left;
+  font-family: inherit;
+  color: #232a4d;
+  background: #ffe396;
+  transition: transform 0.12s ease, background 0.12s ease;
+}
+
+.quest-victory-banner:hover {
+  background: #ffd369;
+  transform: translateY(-1px);
+}
+
 .quest-tab {
   cursor: pointer;
   font-family: inherit;
@@ -1537,7 +1552,8 @@ body.theme-shinkai {
 body.theme-shinkai .hud-card,
 body.theme-shinkai .hud-dialog-speech,
 body.theme-shinkai .hud-dialog-choices-card,
-body.theme-shinkai .start-dialog-card {
+body.theme-shinkai .start-dialog-card,
+body.theme-shinkai .victory-card {
   background: rgba(242, 248, 255, 0.92);
   border-color: #24416b;
   color: #162742;
@@ -1615,7 +1631,8 @@ body.theme-ghibli.theme-ghibli-4tone {
 body.theme-ghibli .hud-card,
 body.theme-ghibli .hud-dialog-speech,
 body.theme-ghibli .hud-dialog-choices-card,
-body.theme-ghibli .start-dialog-card {
+body.theme-ghibli .start-dialog-card,
+body.theme-ghibli .victory-card {
   background: rgba(251, 244, 226, 0.94);
   border-color: #5c4636;
   color: #3b2c20;
@@ -1625,7 +1642,8 @@ body.theme-ghibli .start-dialog-card {
 body.theme-ghibli-4tone .hud-card,
 body.theme-ghibli-4tone .hud-dialog-speech,
 body.theme-ghibli-4tone .hud-dialog-choices-card,
-body.theme-ghibli-4tone .start-dialog-card {
+body.theme-ghibli-4tone .start-dialog-card,
+body.theme-ghibli-4tone .victory-card {
   background: rgba(235, 245, 240, 0.94);
   border-color: #1e363f;
   color: #16292e;
@@ -1642,7 +1660,8 @@ body.theme-ghibli-4tone .start-badge {
 body.theme-ghibli-oil .hud-card,
 body.theme-ghibli-oil .hud-dialog-speech,
 body.theme-ghibli-oil .hud-dialog-choices-card,
-body.theme-ghibli-oil .start-dialog-card {
+body.theme-ghibli-oil .start-dialog-card,
+body.theme-ghibli-oil .victory-card {
   background: rgba(248, 236, 208, 0.95);
   border-color: #4a3525;
   color: #352418;
@@ -2051,4 +2070,123 @@ body.mobile-landscape .start-customize-title {
 
 body.mobile-landscape .start-customize-field {
   font-size: 10px;
+}
+
+/* 全任務通關主角歡呼畫面 */
+.victory-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 42;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  padding: 20px;
+  background: linear-gradient(180deg, rgba(24, 30, 58, 0) 38%, rgba(24, 30, 58, 0.42) 100%);
+  pointer-events: auto;
+  overflow: hidden;
+}
+
+.victory-confetti-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.victory-confetti {
+  position: absolute;
+  top: -24px;
+  opacity: 0.92;
+  border: 1.5px solid #2a2c4a;
+  animation: victory-confetti-fall linear infinite;
+}
+
+@keyframes victory-confetti-fall {
+  0% {
+    transform: translate3d(0, -10vh, 0) rotate(0deg);
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.95;
+  }
+  90% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate3d(18px, 110vh, 0) rotate(540deg);
+    opacity: 0;
+  }
+}
+
+.victory-card {
+  position: relative;
+  z-index: 1;
+  width: min(560px, 100%);
+  background: rgba(255, 252, 244, 0.96);
+  border: 3px solid #2a2c4a;
+  border-radius: 18px;
+  padding: 16px 20px;
+  color: #232a4d;
+  box-shadow: 0 12px 32px rgba(24, 30, 58, 0.34), 0 4px 0 #2a2c4a;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.victory-count-pill {
+  font-size: 11.5px;
+  font-weight: 900;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1.5px solid #2a2c4a;
+  background: #e5fbf6;
+  color: #164e3f;
+}
+
+.victory-title {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.28;
+  font-weight: 900;
+}
+
+.victory-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  opacity: 0.9;
+}
+
+.victory-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 2px;
+}
+
+@media (max-width: 560px) {
+  .victory-actions {
+    grid-template-columns: 1fr;
+  }
+}
+
+body.mobile-landscape .victory-overlay {
+  padding: calc(10px + var(--stage-safe-top, 0px)) calc(14px + var(--stage-safe-right, 0px))
+    calc(10px + var(--stage-safe-bottom, 0px)) calc(14px + var(--stage-safe-left, 0px));
+}
+
+body.mobile-landscape .victory-card {
+  width: min(580px, calc(100% - 24px));
+  padding: 11px 15px;
+  gap: 6px;
+}
+
+body.mobile-landscape .victory-title {
+  font-size: 16px;
+}
+
+body.mobile-landscape .victory-desc {
+  font-size: 11.5px;
+  line-height: 1.4;
 }

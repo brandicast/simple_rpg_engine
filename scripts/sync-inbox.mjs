@@ -9,6 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseInfoJsonList, parseInfoText } from './lib/parse-info.mjs';
 import { resolveGamePack } from './lib/game-pack-config.mjs';
+import { projectLatLonToWorld } from '../src/world/npc-appearance-parser.js';
 
 const args = process.argv.slice(2);
 const FORCE = args.includes('--force');
@@ -19,7 +20,7 @@ const packRoot = activePack.rootDir;
 const modelsInboxDir = activePack.modelsInboxDir;
 const npcsInboxDir = activePack.npcsInboxDir;
 const syncCachePath = activePack.syncCachePath;
-const CACHE_SCHEMA_VERSION = 'v11';
+const CACHE_SCHEMA_VERSION = 'v12';
 const objectsDir = activePack.objectsDir;
 const npcsDir = activePack.npcsDir;
 const taipeiPath = path.join(root, 'src/world/scene/data/taipei-layout.json');
@@ -46,19 +47,8 @@ function loadAllZoneBuildings() {
   return all;
 }
 
-const taipeiLegacy = fs.existsSync(taipeiPath) ? JSON.parse(fs.readFileSync(taipeiPath, 'utf8')) : null;
 const allZoneBuildings = loadAllZoneBuildings();
-const ORIGIN = taipeiLegacy?.origin || { lat: 25.039563, lon: 121.535034 };
-const METERS_PER_LAT = 111320;
-const METERS_PER_LON = 111320 * Math.cos((ORIGIN.lat * Math.PI) / 180);
 const round2 = (n) => Math.round(n * 100) / 100;
-
-function projectLatLon(lat, lon) {
-  return [
-    round2((lon - ORIGIN.lon) * METERS_PER_LON),
-    round2(-(lat - ORIGIN.lat) * METERS_PER_LAT),
-  ];
-}
 
 async function geocodeAddress(address) {
   const q = /台北|臺北|台灣|臺灣/.test(address) ? address : `臺北市 ${address}`;
@@ -74,7 +64,7 @@ async function geocodeAddress(address) {
     const lat = Number(arr[0].lat);
     const lon = Number(arr[0].lon);
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
-    return projectLatLon(lat, lon);
+    return projectLatLonToWorld(lat, lon);
   } catch {
     return null;
   }
@@ -452,7 +442,7 @@ for (const { folder, srcDir, isNpcInbox, districtHint } of sources) {
       const fLabel = spec.floor === 'RF' ? 'RF 頂樓' : `${spec.floor || '1'}F`;
       coordSource = `室內 ${spec.roomId}・${fLabel} 局部座標`;
     } else if (!coords && spec.latlon) {
-      coords = projectLatLon(spec.latlon[0], spec.latlon[1]);
+      coords = projectLatLonToWorld(spec.latlon[0], spec.latlon[1]);
       coordSource = `經緯度 (${spec.latlon[0]}, ${spec.latlon[1]})`;
     } else if (!coords && spec.address) {
       coords = await geocodeAddress(spec.address);

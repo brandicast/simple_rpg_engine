@@ -1,6 +1,6 @@
 # `simple_rpg_engine` 主程式引擎說明（`src/`）
 
-`src/` 是與具體遊戲內容完全解耦的 **3D 實景探索遊戲引擎**（Three.js + Vite），只保留核心渲染管線、物理碰撞、室內多樓層房間、任務執行引擎、吉卜力三風格主題切換、台灣 12 大實景生活圈底圖（24 座公共地標與道路）以及最基本的預設參考模型。
+`src/` 是與具體遊戲內容完全解耦的 **3D 實景探索遊戲引擎**（Three.js + Vite），只保留核心渲染管線、物理碰撞、室內多樓層房間、任務執行引擎、吉卜力三風格主題切換、台灣 12 大實景生活圈底圖（25 座公共地標與道路）以及最基本的預設參考模型。
 
 ---
 
@@ -17,7 +17,7 @@ npm run build:pages     # 建置純主程式參考版至 docs/index.html（供 G
 
 - **預設參考主角**：[src/actors/player-models/default-hero/](./actors/player-models/default-hero/index.js)
 - **預設參考建築物件**：[src/world/objects/sample-pavilion/](./world/objects/sample-pavilion/index.js)（大安區民輝公園涼亭）
-- **共享台灣底圖地標**（24 座）：[src/world/objects/](./world/objects/index.js) 與 [src/world/scene/](./world/scene/index.js)（含 12 區 OSM Lazy Chunks、捷運、公車與高鐵站點）
+- **共享台灣底圖地標**（25 座）：[src/world/objects/](./world/objects/index.js) 與 [src/world/scene/](./world/scene/index.js)（含 12 區 OSM Lazy Chunks、捷運、公車與高鐵站點）
 
 ---
 

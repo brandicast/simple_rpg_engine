@@ -52,6 +52,10 @@ export const DEFAULT_GAME_CONFIG = {
     pitch: 0.4,
     distance: 13.5,
   },
+  transitLocks: {
+    zones: {},
+    stations: {},
+  },
 };
 
 function writeAtomic(filePath, content, encoding = 'utf8') {
@@ -69,6 +73,48 @@ export function assertSafePackId(rawId) {
     });
   }
   return s;
+}
+
+export function normalizeTransitLockRule(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const requireQuests = [
+    ...new Set(
+      (Array.isArray(raw.requireQuests) ? raw.requireQuests : [])
+        .map((s) => String(s || '').trim())
+        .filter(Boolean)
+    ),
+  ];
+  if (requireQuests.length === 0) return null;
+  return {
+    requireQuests,
+    match: raw.match === 'any' ? 'any' : 'all',
+  };
+}
+
+export function normalizeTransitLocks(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const zones = {};
+  const stations = {};
+
+  if (src.zones && typeof src.zones === 'object') {
+    for (const [k, v] of Object.entries(src.zones)) {
+      const key = String(k || '').trim();
+      if (!key) continue;
+      const rule = normalizeTransitLockRule(v);
+      if (rule) zones[key] = rule;
+    }
+  }
+
+  if (src.stations && typeof src.stations === 'object') {
+    for (const [k, v] of Object.entries(src.stations)) {
+      const key = String(k || '').trim();
+      if (!key) continue;
+      const rule = normalizeTransitLockRule(v);
+      if (rule) stations[key] = rule;
+    }
+  }
+
+  return { zones, stations };
 }
 
 export function normalizeGameConfig(raw = {}, fallbackId = 'custom-world') {
@@ -163,6 +209,7 @@ export function normalizeGameConfig(raw = {}, fallbackId = 'custom-world') {
       pitch: Number.isFinite(camPitch) ? camPitch : 0.4,
       distance: Number.isFinite(camDist) ? camDist : 13.5,
     },
+    transitLocks: normalizeTransitLocks(src.transitLocks),
   };
 }
 

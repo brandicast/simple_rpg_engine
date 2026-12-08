@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { projectLatLonToWorld } from '../../src/world/npc-appearance-parser.js';
+import { isTaiwanLatLonPair, projectLatLonToWorld } from '../../src/world/npc-appearance-parser.js';
 import { extractNpcDialogNodesFromCode } from '../../scripts/lib/parse-npc-dialog-meta.mjs';
 import {
   PROJECT_ROOT,
@@ -262,8 +262,30 @@ function sanitizeQuestDef(raw, fallbackIdx = 0) {
         : [];
     }
     if (type === 'visit_coords') {
-      const c = Array.isArray(o?.coords) ? o.coords : [0, 0];
-      cleanObj.coords = [Number(c[0]) || 0, Number(c[1]) || 0];
+      const hasLatLon =
+        Array.isArray(o?.latlon) &&
+        o.latlon.length >= 2 &&
+        Number.isFinite(Number(o.latlon[0])) &&
+        Number.isFinite(Number(o.latlon[1]));
+      let latlon = hasLatLon ? [Number(o.latlon[0]), Number(o.latlon[1])] : null;
+      const c = Array.isArray(o?.coords) ? o.coords : null;
+      const hasCoords =
+        c && c.length >= 2 && Number.isFinite(Number(c[0])) && Number.isFinite(Number(c[1]));
+      const c0 = hasCoords ? Number(c[0]) : 0;
+      const c1 = hasCoords ? Number(c[1]) : 0;
+
+      let coords;
+      if (!latlon && hasCoords && isTaiwanLatLonPair(c0, c1)) {
+        latlon = [c0, c1];
+        coords = projectLatLonToWorld(c0, c1);
+      } else if (latlon && (!hasCoords || o?.useGps !== false)) {
+        coords = projectLatLonToWorld(latlon[0], latlon[1]);
+      } else {
+        coords = hasCoords ? [c0, c1] : [0, 0];
+      }
+
+      if (latlon) cleanObj.latlon = latlon;
+      cleanObj.coords = coords;
       cleanObj.radius = Number(o?.radius) > 0 ? Number(o.radius) : 12;
       if (o?.altRoomId) cleanObj.altRoomId = String(o.altRoomId).trim();
     }

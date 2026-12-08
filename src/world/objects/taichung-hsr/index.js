@@ -412,15 +412,17 @@ export default defineObject({
           text:
             '位於高鐵台中站北側出入口廣場，整齊排班的台灣小黃隨時出發！\n' +
             '請選擇要搭乘計程車前往的目的地：',
+          emptyTransitText: '位於高鐵台中站北側出入口廣場，目前尚無已開放可搭乘計程車前往的目的地（請先完成相關前置任務）。',
           choices: [
             {
               label: '東海大學・台灣大道校門',
-              sub: '經國道與台灣大道直達東海大學正門',
+              sub: '經國道與台灣大道直達東海大學正門計程車／公車招呼站',
               badge: 'TAXI',
               badgeColor: '#ffd000',
+              transitTarget: { x: -4323.2, z: 8092.0, zoneId: 'tunghai' },
               onSelect: () => {
                 closeDialog?.();
-                teleport?.(-4336, 8095, {
+                teleport?.(-4323.2, 8092.0, {
                   transitionLabel: '搭乘計程車｜高鐵台中站 ➔ 東海大學校門',
                 });
               },
@@ -430,6 +432,7 @@ export default defineObject({
               sub: '直達東海大學文理大道草坪與路思義教堂廣場',
               badge: 'TAXI',
               badgeColor: '#ffd000',
+              transitTarget: { x: -4518, z: 8452, zoneId: 'tunghai' },
               onSelect: () => {
                 closeDialog?.();
                 teleport?.(-4518, 8452, {
@@ -453,12 +456,14 @@ export default defineObject({
           text:
             '歡迎來到台灣高鐵台中站！月台上停靠著流線型 700T 高鐵列車，\n' +
             '您可以搭乘台灣高鐵北上直達台北車站，轉乘台北捷運路網。',
+          emptyTransitText: '歡迎來到台灣高鐵台中站！目前尚無已開放可搭乘的高鐵目的地（請先完成相關前置任務）。',
           choices: [
             {
               label: '台北車站（台灣高鐵北上直達）',
               sub: '搭乘 700T 高鐵列車返回台北車站（BL12 / R10）',
               badge: '高鐵',
               badgeColor: '#e86c00',
+              transitTarget: { x: -1765.2, z: -739.0, zoneId: 'taipei-station', stationId: 'mrt:taipei-main' },
               onSelect: () => {
                 closeDialog?.();
                 teleport?.(-1765.2, -739.0, {
@@ -471,6 +476,7 @@ export default defineObject({
               sub: '搭乘 700T 高鐵列車南下高雄左營，可轉乘計程車往屏東科技大學',
               badge: '高鐵',
               badgeColor: '#e86c00',
+              transitTarget: { x: -3000, z: 25115, zoneId: 'kaohsiung-hsr' },
               onSelect: () => {
                 closeDialog?.();
                 teleport?.(-3000, 25115, {

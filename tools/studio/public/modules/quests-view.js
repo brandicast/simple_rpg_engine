@@ -288,11 +288,83 @@ export function initQuestsView({ apiJson, setStatus }) {
           }, 'taipei-station, tunghai').lbl
         );
       } else if (obj.type === 'visit_coords') {
+        const curLatLon = Array.isArray(obj.latlon) ? obj.latlon.join(', ') : '';
         const c = Array.isArray(obj.coords) ? obj.coords : [0, 0];
-        extra.appendChild(makeTextInput('世界座標 X, Z', `${c[0]}, ${c[1]}`, (v) => {
-          const parts = v.split(',').map((n) => Number(n.trim()));
-          obj.coords = [Number.isFinite(parts[0]) ? parts[0] : 0, Number.isFinite(parts[1]) ? parts[1] : 0];
-        }).lbl);
+        const parsePair = (raw) =>
+          String(raw || '')
+            .replace(/[\[\]()（）]/g, '')
+            .split(/[,，\s/]+/)
+            .filter(Boolean)
+            .map((s) => Number(s.trim()));
+
+        const coordsField = makeTextInput(
+          '世界座標 X, Z（由 GPS 自動換算或手動微調）',
+          `${c[0]}, ${c[1]}`,
+          (v) => {
+            const parts = parsePair(v);
+            obj.coords = [
+              Number.isFinite(parts[0]) ? parts[0] : 0,
+              Number.isFinite(parts[1]) ? parts[1] : 0,
+            ];
+            obj.useGps = false;
+          },
+          '-4.5, 4.2'
+        );
+
+        const gpsField = makeTextInput(
+          '目標 GPS（緯度, 經度，選填）',
+          curLatLon,
+          async (v) => {
+            const pts = parsePair(v);
+            if (pts.length >= 2 && Number.isFinite(pts[0]) && Number.isFinite(pts[1])) {
+              obj.latlon = [pts[0], pts[1]];
+              obj.useGps = true;
+              try {
+                const proj = await apiJson('/api/quests/project-gps', {
+                  method: 'POST',
+                  body: JSON.stringify({ lat: pts[0], lon: pts[1] }),
+                });
+                obj.coords = proj.coords;
+                coordsField.inp.value = `${proj.coords[0]}, ${proj.coords[1]}`;
+              } catch {
+                // 忽略暫時輸入錯誤
+              }
+            } else if (!v.trim()) {
+              delete obj.latlon;
+              obj.useGps = false;
+            }
+          },
+          '例：24.990818, 121.57519'
+        );
+
+        coordsField.inp.addEventListener('change', async () => {
+          const pts = parsePair(coordsField.inp.value);
+          if (
+            pts.length >= 2 &&
+            Number.isFinite(pts[0]) &&
+            Number.isFinite(pts[1]) &&
+            pts[0] >= 21 &&
+            pts[0] <= 26 &&
+            pts[1] >= 118 &&
+            pts[1] <= 123
+          ) {
+            obj.latlon = [pts[0], pts[1]];
+            obj.useGps = true;
+            gpsField.inp.value = `${pts[0]}, ${pts[1]}`;
+            try {
+              const proj = await apiJson('/api/quests/project-gps', {
+                method: 'POST',
+                body: JSON.stringify({ lat: pts[0], lon: pts[1] }),
+              });
+              obj.coords = proj.coords;
+              coordsField.inp.value = `${proj.coords[0]}, ${proj.coords[1]}`;
+            } catch {
+              // 忽略暫時網路錯誤
+            }
+          }
+        });
+
+        extra.append(gpsField.lbl, coordsField.lbl);
         extra.appendChild(makeTextInput('觸發半徑 (m)', String(obj.radius ?? 12), (v) => {
           obj.radius = Number(v) || 12;
         }).lbl);

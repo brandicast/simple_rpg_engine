@@ -17,6 +17,8 @@ let root = null;
 let currentDef = null;
 let currentRig = null;
 let walkPhase = 0;
+let cheerPhase = 0;
+const UNIT_SCALE = new THREE.Vector3(1, 1, 1);
 let playerToonMats = [];
 let lastEnvBrightness = 1;
 let explicitModelPreference = false;
@@ -276,12 +278,13 @@ export function updatePlayer(dt) {
   if (!root) return;
 
   const p = state.player;
-  const dialogOpen = Boolean(state.dialog) || !state.gameStarted;
+  const controlsLocked =
+    Boolean(state.dialog) || !state.gameStarted || Boolean(state.celebrating);
 
-  // 依攝影機水平偏航角換算「前後左右」移動方向（結合鍵盤與行動裝置虛擬搖桿，對話開啟或未開始遊戲時暫停移動）
+  // 依攝影機水平偏航角換算「前後左右」移動方向（結合鍵盤與行動裝置虛擬搖桿，對話開啟、未開始或通關慶祝時暫停移動）
   let forward = 0;
   let right = 0;
-  if (!dialogOpen) {
+  if (!controlsLocked) {
     if (keys.has('ArrowUp') || keys.has('KeyW')) forward += 1;
     if (keys.has('ArrowDown') || keys.has('KeyS')) forward -= 1;
     if (keys.has('ArrowRight') || keys.has('KeyD')) right += 1;
@@ -339,7 +342,7 @@ export function updatePlayer(dt) {
   // 跳躍與重力（支援空白鍵與行動裝置跳躍按鈕）
   const wantsJump = keys.has('Space') || Boolean(state.input?.touchJump);
   if (state.input) state.input.touchJump = false;
-  if (!dialogOpen && wantsJump && p.grounded) {
+  if (!controlsLocked && wantsJump && p.grounded) {
     p.vy = 7.2;
     p.grounded = false;
   }
@@ -432,6 +435,38 @@ export function updatePlayer(dt) {
     sItem.mat.opacity = streakOpacity;
   }
 
+  // 全任務通關慶祝：雙手高舉歡呼跳躍動畫（套用至所有主角模型）
+  if (state.celebrating) {
+    cheerPhase += dt * 7.5;
+    if (currentRig) {
+      const { bodyPivot, leftLeg, rightLeg, leftArm, rightArm, tail } = currentRig;
+      const hop = Math.abs(Math.sin(cheerPhase));
+      const wave = Math.sin(cheerPhase * 2) * 0.24;
+      const sway = Math.sin(cheerPhase * 0.5) * 0.1;
+      if (leftArm) {
+        leftArm.rotation.z = -2.45 - wave;
+        leftArm.rotation.x = -0.35 + Math.sin(cheerPhase) * 0.18;
+      }
+      if (rightArm) {
+        rightArm.rotation.z = 2.45 + wave;
+        rightArm.rotation.x = -0.35 - Math.sin(cheerPhase) * 0.18;
+      }
+      if (leftLeg) leftLeg.rotation.x = Math.sin(cheerPhase) * 0.26;
+      if (rightLeg) rightLeg.rotation.x = -Math.sin(cheerPhase) * 0.26;
+      if (bodyPivot) {
+        bodyPivot.position.y = hop * 0.34;
+        bodyPivot.rotation.z = sway;
+        bodyPivot.rotation.x = -0.06 + hop * 0.08;
+        bodyPivot.rotation.y = Math.sin(cheerPhase * 0.5) * 0.14;
+        bodyPivot.scale.set(1 - hop * 0.06, 1 + hop * 0.09, 1 - hop * 0.06);
+      }
+      if (tail) {
+        tail.position.x = Math.sin(cheerPhase * 2.5) * 0.06;
+      }
+    }
+    return;
+  }
+
   // 若主角模型有自訂 animate() 則優先呼叫；否則套用預設雙足擺臂動畫
   if (typeof currentDef?.animate === 'function') {
     currentDef.animate(dt, p, currentRig);
@@ -447,23 +482,39 @@ export function updatePlayer(dt) {
     const swing = s * (0.65 + sb * 0.45);
     if (leftLeg) leftLeg.rotation.x = swing;
     if (rightLeg) rightLeg.rotation.x = -swing;
-    if (leftArm) leftArm.rotation.x = -swing * 0.85 - sb * 0.25;
-    if (rightArm) rightArm.rotation.x = swing * 0.85 - sb * 0.25;
+    if (leftArm) {
+      leftArm.rotation.x = -swing * 0.85 - sb * 0.25;
+      leftArm.rotation.z *= 0.8;
+    }
+    if (rightArm) {
+      rightArm.rotation.x = swing * 0.85 - sb * 0.25;
+      rightArm.rotation.z *= 0.8;
+    }
     if (bodyPivot) {
       bodyPivot.position.y = Math.abs(s) * (0.05 + sb * 0.06);
       bodyPivot.rotation.x = sb * 0.28;
       bodyPivot.rotation.y = s * sb * 0.09;
+      bodyPivot.rotation.z *= 0.8;
+      bodyPivot.scale.lerp(UNIT_SCALE, Math.min(1, dt * 10));
     }
   } else {
     walkPhase += dt * 2.5;
     if (leftLeg) leftLeg.rotation.x *= 0.8;
     if (rightLeg) rightLeg.rotation.x *= 0.8;
-    if (leftArm) leftArm.rotation.x *= 0.8;
-    if (rightArm) rightArm.rotation.x *= 0.8;
+    if (leftArm) {
+      leftArm.rotation.x *= 0.8;
+      leftArm.rotation.z *= 0.8;
+    }
+    if (rightArm) {
+      rightArm.rotation.x *= 0.8;
+      rightArm.rotation.z *= 0.8;
+    }
     if (bodyPivot) {
       bodyPivot.position.y = Math.sin(walkPhase) * 0.015;
       bodyPivot.rotation.x *= 0.8;
       bodyPivot.rotation.y *= 0.8;
+      bodyPivot.rotation.z *= 0.8;
+      bodyPivot.scale.lerp(UNIT_SCALE, Math.min(1, dt * 10));
     }
   }
 }

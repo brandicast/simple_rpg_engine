@@ -54,7 +54,7 @@ export function initInput(
   syncDeviceInputMode();
 
   const onKeyDown = (e) => {
-    if (!state.gameStarted) return;
+    if (!state.gameStarted || state.celebrating) return;
     const tag = document.activeElement?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     if (document.querySelector('.qe-overlay, .csv-importer-overlay')) return;

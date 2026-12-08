@@ -243,7 +243,10 @@ export function getMrtStationById(id) {
   return MRT_STATIONS.find((s) => s.id === id) || null;
 }
 
-export function openMrtTransferDialog(currentStationId, { openDialog, closeDialog, teleport }) {
+export function openMrtTransferDialog(
+  currentStationId,
+  { openDialog, closeDialog, teleport, bypassTransitLocks = false } = {}
+) {
   const current = getMrtStationById(currentStationId);
   const activeStations = getActiveMrtStations();
   const inactiveStations = getOutOfBoundsMrtStations();
@@ -261,6 +264,11 @@ export function openMrtTransferDialog(currentStationId, { openDialog, closeDialo
       sub: `${lineNames}｜${st.desc}`,
       badge: st.codes[0],
       badgeColor: primaryLine.color,
+      transitTarget: {
+        x: st.spawn[0],
+        z: st.spawn[1],
+        stationId: `mrt:${st.id}`,
+      },
       onSelect: () => {
         closeDialog?.();
         const label = current
@@ -278,6 +286,11 @@ export function openMrtTransferDialog(currentStationId, { openDialog, closeDialo
         sub: '台灣高鐵 THSR｜台北車站直達臺中烏日，可轉乘排班計程車前往東海大學',
         badge: '高鐵',
         badgeColor: MRT_LINES.THSR.color,
+        transitTarget: {
+          x: -3007,
+          z: 15915,
+          zoneId: 'taichung-hsr',
+        },
         onSelect: () => {
           closeDialog?.();
           teleport?.(-3007, 15915, { transitionLabel: '搭乘台灣高鐵｜台北車站 ➔ 高鐵台中站' });
@@ -288,6 +301,11 @@ export function openMrtTransferDialog(currentStationId, { openDialog, closeDialo
         sub: '台灣高鐵 THSR｜台北車站直達高雄左營，可轉乘站前計程車前往屏東科技大學',
         badge: '高鐵',
         badgeColor: MRT_LINES.THSR.color,
+        transitTarget: {
+          x: -3000,
+          z: 25115,
+          zoneId: 'kaohsiung-hsr',
+        },
         onSelect: () => {
           closeDialog?.();
           teleport?.(-3000, 25115, { transitionLabel: '搭乘台灣高鐵｜台北車站 ➔ 高雄高鐵站（左營）' });
@@ -313,6 +331,8 @@ export function openMrtTransferDialog(currentStationId, { openDialog, closeDialo
   openDialog({
     title,
     text: `${intro}${inactiveNote}`,
+    emptyTransitText: `${current ? `${current.desc}\n` : ''}目前尚無已開放可搭乘前往的其他站點（完成相關前置任務後將自動開放）。${inactiveNote}`,
+    bypassTransitLocks: Boolean(bypassTransitLocks),
     choices,
     autoOpenUrl: false,
   });

@@ -227,12 +227,14 @@ export default defineObject({
         openDialog({
           title: '高雄高鐵站（左營）｜站前計程車等待區',
           text: '台灣小黃排班車隊已就緒！可直接搭乘計程車經國道與屏鵝公路前往國立屏東科技大學：',
+          emptyTransitText: '目前前往屏東科技大學的計程車接駁尚未開放（請先完成相關前置任務）。',
           choices: [
             {
               label: '國立屏東科技大學（校門口）',
               sub: '屏東縣內埔鄉學府路 1 號｜國家公園大學・靜思湖',
               badge: 'TAXI',
               badgeColor: '#ffd000',
+              transitTarget: { x: 2982, z: 32024, zoneId: 'npust' },
               onSelect: () => {
                 closeDialog?.();
                 teleport?.(2982, 32024, {
@@ -254,12 +256,14 @@ export default defineObject({
         openDialog({
           title: '台灣高鐵｜左營站（高雄高鐵站）',
           text: '歡迎來到高雄高鐵站！請選擇搭乘 700T 高鐵列車北上直達的車站：',
+          emptyTransitText: '歡迎來到高雄高鐵站！目前尚無已開放可搭乘北上的高鐵目的地（請先完成相關前置任務）。',
           choices: [
             {
               label: '台北車站（台灣高鐵北上直達）',
               sub: '直達台北車站四鐵共構大廳（BL12 / R10）',
               badge: '高鐵',
               badgeColor: '#e86c00',
+              transitTarget: { x: -1765.2, z: -739.0, zoneId: 'taipei-station', stationId: 'mrt:taipei-main' },
               onSelect: () => {
                 closeDialog?.();
                 teleport?.(-1765.2, -739.0, {
@@ -272,6 +276,7 @@ export default defineObject({
               sub: '中停台中烏日站，可轉乘計程車前往東海大學',
               badge: '高鐵',
               badgeColor: '#e86c00',
+              transitTarget: { x: -3007, z: 15915, zoneId: 'taichung-hsr' },
               onSelect: () => {
                 closeDialog?.();
                 teleport?.(-3007, 15915, {

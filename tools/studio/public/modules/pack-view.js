@@ -28,7 +28,268 @@ export function initPackView({ apiJson, setStatus, onPackChanged }) {
   const newZone = document.getElementById('p-new-zone');
   const newActivate = document.getElementById('p-new-activate');
 
+  const packTabButtons = [...document.querySelectorAll('[data-pack-tab]')];
+  const packTabPanels = {
+    general: document.getElementById('pack-tab-general'),
+    transit: document.getElementById('pack-tab-transit'),
+  };
+  const transitSummaryPill = document.getElementById('p-transit-summary-pill');
+  const transitListEl = document.getElementById('p-transit-list');
+  const transitEditorTitle = document.getElementById('p-transit-editor-title');
+  const transitEditorEl = document.getElementById('p-transit-editor');
+  const transitEmptyEl = document.getElementById('p-transit-empty');
+  const transitInfoEl = document.getElementById('p-transit-info');
+  const transitMatchEl = document.getElementById('p-transit-match');
+  const transitQuestsEl = document.getElementById('p-transit-quests');
+  const clearTransitBtn = document.getElementById('p-btn-clear-transit');
+
   let currentConfig = null;
+  let transitLocks = { zones: {}, stations: {} };
+  let transitMeta = { zones: [], mrtStations: [], busStops: [] };
+  let packQuests = [];
+  let selectedTarget = null; // { kind: 'zone'|'station', key: string }
+
+  function sanitizeClientTransitLocks(raw) {
+    const out = { zones: {}, stations: {} };
+    for (const scope of ['zones', 'stations']) {
+      const src = raw?.[scope];
+      if (!src || typeof src !== 'object') continue;
+      for (const [k, rule] of Object.entries(src)) {
+        const reqs = [...new Set((Array.isArray(rule?.requireQuests) ? rule.requireQuests : []).map((s) => String(s || '').trim()).filter(Boolean))];
+        if (reqs.length === 0) continue;
+        out[scope][k] = {
+          requireQuests: reqs,
+          match: rule?.match === 'any' ? 'any' : 'all',
+        };
+      }
+    }
+    return out;
+  }
+
+  function updateTransitSummaryPill() {
+    if (!transitSummaryPill) return;
+    const zCount = Object.keys(transitLocks.zones || {}).length;
+    const sCount = Object.keys(transitLocks.stations || {}).length;
+    transitSummaryPill.textContent = `已設 ${zCount + sCount} 項規則（生活圈 ${zCount}・單站 ${sCount}）`;
+  }
+
+  function getTargetMeta(target) {
+    if (!target) return null;
+    if (target.kind === 'zone') {
+      return (transitMeta.zones || []).find((z) => z.id === target.key) || null;
+    }
+    return (
+      (transitMeta.mrtStations || []).find((m) => m.key === target.key) ||
+      (transitMeta.busStops || []).find((b) => b.key === target.key) ||
+      null
+    );
+  }
+
+  function getZoneLabel(zoneId) {
+    if (!zoneId) return '未歸類生活圈';
+    const z = (transitMeta.zones || []).find((item) => item.id === zoneId);
+    return z ? `${z.shortName || z.name} (${z.id})` : zoneId;
+  }
+
+  function setTargetRule(target, rule) {
+    if (!target) return;
+    const bucket = target.kind === 'zone' ? 'zones' : 'stations';
+    const reqs = [...new Set((Array.isArray(rule?.requireQuests) ? rule.requireQuests : []).map((s) => String(s || '').trim()).filter(Boolean))];
+    if (reqs.length === 0) {
+      delete transitLocks[bucket][target.key];
+    } else {
+      transitLocks[bucket][target.key] = {
+        requireQuests: reqs,
+        match: rule?.match === 'any' ? 'any' : 'all',
+      };
+    }
+    updateTransitSummaryPill();
+    renderTransitList();
+  }
+
+  function renderTransitList() {
+    if (!transitListEl) return;
+    transitListEl.innerHTML = '';
+
+    const appendGroupHeader = (label) => {
+      const h = document.createElement('div');
+      h.className = 'subtitle';
+      h.style.cssText = 'font-weight:800;margin:6px 0 2px;color:#4b392b;';
+      h.textContent = label;
+      transitListEl.appendChild(h);
+    };
+
+    const appendItem = ({ kind, key, title, sub }) => {
+      const bucket = kind === 'zone' ? transitLocks.zones : transitLocks.stations;
+      const rule = bucket[key];
+      const count = rule?.requireQuests?.length || 0;
+      let statusLabel = '🔓 開放';
+      if (count > 0) {
+        statusLabel = `🔒 ${count} 任務`;
+      } else if (kind === 'station') {
+        const meta = getTargetMeta({ kind, key });
+        const inherited = meta?.zoneId && transitLocks.zones?.[meta.zoneId]?.requireQuests?.length > 0;
+        if (inherited) statusLabel = '↳ 繼承生活圈';
+      }
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      const isActive = selectedTarget && selectedTarget.kind === kind && selectedTarget.key === key;
+      btn.className = `quest-item${isActive ? ' active' : ''}`;
+
+      const tDiv = document.createElement('div');
+      tDiv.className = 'quest-item-title';
+      tDiv.textContent = `${title}  ${statusLabel}`;
+      const mDiv = document.createElement('div');
+      mDiv.className = 'quest-item-meta';
+      mDiv.textContent = sub;
+      btn.append(tDiv, mDiv);
+      btn.addEventListener('click', () => {
+        selectedTarget = { kind, key };
+        renderTransitList();
+        renderTransitEditor();
+      });
+      transitListEl.appendChild(btn);
+    };
+
+    appendGroupHeader('🗺️ 生活圈主規則（套用至該區內所有傳送）');
+    for (const z of transitMeta.zones || []) {
+      appendItem({
+        kind: 'zone',
+        key: z.id,
+        title: z.shortName || z.name,
+        sub: `${z.id} ・ ${z.name}`,
+      });
+    }
+
+    appendGroupHeader('🚇 台北捷運站（單站覆寫・選填）');
+    for (const st of transitMeta.mrtStations || []) {
+      appendItem({
+        kind: 'station',
+        key: st.key,
+        title: st.name,
+        sub: `${st.key} ・ ${(st.codes || []).join('/')} ・ 所屬：${getZoneLabel(st.zoneId)}`,
+      });
+    }
+
+    appendGroupHeader('🚌 公車站牌（單站覆寫・選填）');
+    for (const stop of transitMeta.busStops || []) {
+      appendItem({
+        kind: 'station',
+        key: stop.key,
+        title: stop.name,
+        sub: `${stop.key} ・ ${stop.districtLabel} ・ 所屬：${getZoneLabel(stop.zoneId)}`,
+      });
+    }
+  }
+
+  function renderTransitEditor() {
+    if (!transitEditorEl || !transitEmptyEl) return;
+    const meta = getTargetMeta(selectedTarget);
+    if (!selectedTarget || !meta) {
+      transitEditorEl.style.display = 'none';
+      transitEmptyEl.style.display = 'block';
+      if (transitEditorTitle) transitEditorTitle.textContent = '🚆 請從左側選擇生活圈或交通站點';
+      if (clearTransitBtn) clearTransitBtn.disabled = true;
+      return;
+    }
+
+    transitEditorEl.style.display = 'flex';
+    transitEmptyEl.style.display = 'none';
+
+    const bucket = selectedTarget.kind === 'zone' ? transitLocks.zones : transitLocks.stations;
+    const rule = bucket[selectedTarget.key] || { requireQuests: [], match: 'all' };
+    const reqSet = new Set(rule.requireQuests || []);
+
+    if (transitEditorTitle) {
+      const kindLabel = selectedTarget.kind === 'zone' ? '生活圈主規則' : '單站覆寫規則';
+      transitEditorTitle.textContent = `🚆 ${kindLabel}｜${meta.shortName || meta.name}`;
+    }
+    if (clearTransitBtn) clearTransitBtn.disabled = reqSet.size === 0;
+
+    if (transitInfoEl) {
+      transitInfoEl.innerHTML = '';
+      const left = document.createElement('div');
+      const strong = document.createElement('strong');
+      strong.textContent = meta.name;
+      const sub = document.createElement('div');
+      sub.style.cssText = 'font-size:12px;color:#6b5342;margin-top:2px;';
+      if (selectedTarget.kind === 'zone') {
+        sub.textContent = `目標鍵：zones["${selectedTarget.key}"]（影響此生活圈內所有捷運、高鐵、計程車、公車與地標傳送）`;
+      } else {
+        const zoneRule = meta.zoneId ? transitLocks.zones?.[meta.zoneId] : null;
+        const inheritNote =
+          reqSet.size === 0 && zoneRule?.requireQuests?.length > 0
+            ? `目前未覆寫，將繼承所屬生活圈「${getZoneLabel(meta.zoneId)}」的 ${zoneRule.requireQuests.length} 個前置任務`
+            : `所屬生活圈：${getZoneLabel(meta.zoneId)}（若此處設定了任務，將優先覆寫生活圈規則）`;
+        sub.textContent = `目標鍵：stations["${selectedTarget.key}"] ・ ${inheritNote}`;
+      }
+      left.append(strong, sub);
+      transitInfoEl.appendChild(left);
+    }
+
+    if (transitMatchEl) {
+      transitMatchEl.value = rule.match === 'any' ? 'any' : 'all';
+    }
+
+    if (transitQuestsEl) {
+      transitQuestsEl.innerHTML = '';
+      if (packQuests.length === 0) {
+        transitQuestsEl.textContent = '目前資料包尚未定義任務，請先至「📋 任務編輯器」新增任務。';
+      } else {
+        for (const q of packQuests) {
+          const lbl = document.createElement('label');
+          lbl.className = 'chip-item';
+          const chk = document.createElement('input');
+          chk.type = 'checkbox';
+          chk.checked = reqSet.has(q.id);
+          chk.addEventListener('change', () => {
+            const next = new Set(
+              (selectedTarget.kind === 'zone' ? transitLocks.zones : transitLocks.stations)[selectedTarget.key]
+                ?.requireQuests || []
+            );
+            if (chk.checked) next.add(q.id);
+            else next.delete(q.id);
+            setTargetRule(selectedTarget, {
+              requireQuests: [...next],
+              match: transitMatchEl?.value || 'all',
+            });
+            if (clearTransitBtn) clearTransitBtn.disabled = next.size === 0;
+          });
+          lbl.append(chk, document.createTextNode(`${q.title} (${q.id})`));
+          transitQuestsEl.appendChild(lbl);
+        }
+      }
+    }
+  }
+
+  packTabButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const tab = btn.dataset.packTab || 'general';
+      packTabButtons.forEach((b) => b.classList.toggle('active', b === btn));
+      Object.entries(packTabPanels).forEach(([k, el]) => {
+        if (el) el.classList.toggle('active', k === tab);
+      });
+    });
+  });
+
+  transitMatchEl?.addEventListener('change', () => {
+    if (!selectedTarget) return;
+    const bucket = selectedTarget.kind === 'zone' ? transitLocks.zones : transitLocks.stations;
+    const existing = bucket[selectedTarget.key];
+    if (existing?.requireQuests?.length > 0) {
+      setTargetRule(selectedTarget, {
+        requireQuests: existing.requireQuests,
+        match: transitMatchEl.value,
+      });
+    }
+  });
+
+  clearTransitBtn?.addEventListener('click', () => {
+    if (!selectedTarget) return;
+    setTargetRule(selectedTarget, { requireQuests: [], match: 'all' });
+    renderTransitEditor();
+  });
 
   function populateForm(data) {
     const cfg = data.config || {};
@@ -89,6 +350,16 @@ export function initPackView({ apiJson, setStatus, onPackChanged }) {
     cfgHomeRoom.value = home.roomId || '';
     cfgHomeName.value = home.name || '';
     cfgHomeFloor.value = home.floor ?? 1;
+
+    transitLocks = sanitizeClientTransitLocks(cfg.transitLocks);
+    transitMeta = data.transitMeta || { zones: [], mrtStations: [], busStops: [] };
+    packQuests = Array.isArray(data.quests) ? data.quests : [];
+    if (!getTargetMeta(selectedTarget) && transitMeta.zones?.length > 0) {
+      selectedTarget = { kind: 'zone', key: transitMeta.zones[0].id };
+    }
+    updateTransitSummaryPill();
+    renderTransitList();
+    renderTransitEditor();
   }
 
   async function refresh() {
@@ -134,10 +405,11 @@ export function initPackView({ apiJson, setStatus, onPackChanged }) {
     }
   });
 
-  document.getElementById('p-btn-save-config').addEventListener('click', async () => {
+  async function savePackConfig() {
     try {
       const sx = Number(cfgX.value) || 0;
       const sz = Number(cfgZ.value) || 0;
+      const cleanLocks = sanitizeClientTransitLocks(transitLocks);
       const nextConfig = {
         ...(currentConfig || {}),
         title: cfgTitle.value.trim(),
@@ -169,6 +441,7 @@ export function initPackView({ apiJson, setStatus, onPackChanged }) {
           name: cfgHomeName.value.trim(),
           floor: Number(cfgHomeFloor.value) || String(cfgHomeFloor.value || '1').trim() || 1,
         },
+        transitLocks: cleanLocks,
       };
       setStatus('正在寫入 game.json 並執行 npm run check...');
       const res = await apiJson('/api/pack/config', {
@@ -181,7 +454,10 @@ export function initPackView({ apiJson, setStatus, onPackChanged }) {
     } catch (err) {
       setStatus(err.message, 'error');
     }
-  });
+  }
+
+  document.getElementById('p-btn-save-config').addEventListener('click', savePackConfig);
+  document.getElementById('p-btn-save-transit')?.addEventListener('click', savePackConfig);
 
   document.getElementById('p-btn-create').addEventListener('click', async () => {
     const id = newId.value.trim().toLowerCase();

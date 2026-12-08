@@ -31,7 +31,7 @@ export function projectLatLonToWorld(lat, lon) {
   ];
 }
 
-function isTaiwanLatLonPair(a, b) {
+export function isTaiwanLatLonPair(a, b) {
   return Number.isFinite(a) && Number.isFinite(b) && a >= 21 && a <= 26 && b >= 118 && b <= 123;
 }
 

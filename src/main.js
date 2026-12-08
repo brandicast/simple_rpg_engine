@@ -95,10 +95,12 @@ import {
   updateInteractions,
 } from './systems/interact.js';
 import * as questEngine from './systems/quests.js';
-import { initQuests, reportQuestEvent, resetQuests } from './systems/quests.js';
+import { getQuestSnapshot, initQuests, reportQuestEvent, resetQuests, subscribeQuests } from './systems/quests.js';
 import { getRelocatedNpcSummary, initNpcDirector } from './systems/npc-director.js';
+import { initTransitLocks } from './systems/transit-locks.js';
 import { createHud } from './ui/hud.js';
 import { createStartOverlay } from './ui/start-overlay.js';
+import { createVictoryOverlay } from './ui/victory-overlay.js';
 
 const appEl = document.getElementById('app');
 mountEngine(appEl);
@@ -126,6 +128,7 @@ initPlayerModelPreference();
 createPlayer();
 initQuests();
 initNpcDirector();
+initTransitLocks();
 syncDeviceInputMode();
 setPostProcessActive(isPostProcessEnabled(), getActiveTheme());
 refreshPlayerTheme();
@@ -307,6 +310,7 @@ async function startNewGame() {
     exitRoom();
   }
   closeDialog();
+  state.celebrating = false;
   state.camera.override = null;
   const startPos = getStartPosition();
   const sx = Number(startPos.x) || 0;
@@ -335,6 +339,14 @@ async function startNewGame() {
 }
 
 async function restartGame() {
+  pendingVictory = false;
+  if (victoryTimer) {
+    clearTimeout(victoryTimer);
+    victoryTimer = 0;
+  }
+  state.celebrating = false;
+  victoryOverlay?.clearSeen();
+  victoryOverlay?.hide();
   clearSave();
   resetQuests();
   await startNewGame();
@@ -419,7 +431,8 @@ const hud = createHud({
   onSelectChoice: selectDialogChoice,
   onCloseDialog: closeDialog,
   onExitRoom: exitRoom,
-  onOpenMrtMenu: () => openMrtTransferDialog(null, { openDialog, closeDialog, teleport }),
+  onOpenMrtMenu: () =>
+    openMrtTransferDialog(null, { openDialog, closeDialog, teleport, bypassTransitLocks: true }),
   onPlaceProp: placeRoomProp,
   onUndoProp: undoRoomProp,
   onClearProps: clearRoomProps,
@@ -441,10 +454,76 @@ const hud = createHud({
   onOpenStartOverlay: () => {
     saveNow(true);
     state.gameStarted = false;
+    state.celebrating = false;
+    victoryOverlay?.hide();
     closeDialog();
     startOverlay.show(loadSave());
   },
+  onOpenVictory: () => openVictoryCelebration({ manual: true }),
 });
+
+let pendingVictory = false;
+let victoryTimer = 0;
+let celebrateCamPhase = 0;
+
+function getCompletionSignature(snapshot) {
+  return (snapshot?.completed || [])
+    .map((q) => q.id)
+    .sort()
+    .join(',');
+}
+
+const victoryOverlay = createVictoryOverlay(appEl, {
+  onRestart: restartGame,
+  onContinue: exitVictoryCelebration,
+});
+
+function openVictoryCelebration({ manual = false } = {}) {
+  const snap = getQuestSnapshot();
+  const sig = getCompletionSignature(snap);
+  if (!manual && (!snap.allCompleted || victoryOverlay.hasSeenCompletion(sig))) {
+    return false;
+  }
+  pendingVictory = false;
+  if (victoryTimer) {
+    clearTimeout(victoryTimer);
+    victoryTimer = 0;
+  }
+  if (state.dialog) closeDialog();
+  state.camera.override = null;
+  state.celebrating = true;
+  celebrateCamPhase = 0;
+  if (snap.allCompleted && sig) {
+    victoryOverlay.markSeenCompletion(sig);
+  }
+  victoryOverlay.show(snap);
+  return true;
+}
+
+function exitVictoryCelebration() {
+  state.celebrating = false;
+  victoryOverlay.hide();
+  suppressAutoNpcNear(state.player.x, state.player.z);
+}
+
+function handleQuestSnapshotForVictory(snapshot) {
+  if (snapshot?.allCompleted) {
+    const sig = getCompletionSignature(snapshot);
+    if (!victoryOverlay.hasSeenCompletion(sig)) {
+      pendingVictory = true;
+    }
+  } else {
+    pendingVictory = false;
+    if (victoryTimer) {
+      clearTimeout(victoryTimer);
+      victoryTimer = 0;
+    }
+    victoryOverlay.clearSeen();
+  }
+}
+
+handleQuestSnapshotForVictory(getQuestSnapshot());
+subscribeQuests(handleQuestSnapshotForVictory);
 
 const startOverlay = createStartOverlay(document.getElementById('hud'), {
   existingSave: loadSave(),
@@ -573,6 +652,7 @@ window.__world = {
   getRelocatedNpcs: getRelocatedNpcSummary,
   startNewGame,
   restartGame,
+  showVictoryScreen: () => openVictoryCelebration({ manual: true }),
   setTheme: setActiveTheme,
   getTheme: getActiveTheme,
   setNpcStyle: setNpcStylePreference,
@@ -625,13 +705,36 @@ function animate(now) {
       reportQuestEvent('position', {
         x: state.player.x,
         z: state.player.z,
+        roomId: state.currentRoom,
         zoneId,
         zoneName: state.currentZone,
       });
     }
   }
 
-  if (state.camera.override) {
+  if (pendingVictory && state.gameStarted && !state.dialog && !state.celebrating && !victoryTimer) {
+    victoryTimer = setTimeout(() => {
+      victoryTimer = 0;
+      if (pendingVictory && state.gameStarted && !state.dialog && !state.celebrating) {
+        openVictoryCelebration();
+      }
+    }, 450);
+  }
+
+  if (state.celebrating) {
+    celebrateCamPhase += dt;
+    const p = state.player;
+    const dist = state.currentRoom === 'world' ? 3.2 : 2.55;
+    const sideOffset = Math.sin(celebrateCamPhase * 0.85) * 0.36;
+    const sinY = Math.sin(p.yaw);
+    const cosY = Math.cos(p.yaw);
+    desiredCamPos.set(
+      p.x + sinY * dist + cosY * sideOffset,
+      p.y + 1.48,
+      p.z + cosY * dist - sinY * sideOffset
+    );
+    desiredLookAt.set(p.x, p.y + 0.68, p.z);
+  } else if (state.camera.override) {
     const { pos, target } = state.camera.override;
     desiredCamPos.set(pos[0], pos[1], pos[2]);
     desiredLookAt.set(target[0], target[1], target[2]);

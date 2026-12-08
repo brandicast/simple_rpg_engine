@@ -198,6 +198,7 @@ export default defineObject({
               sub: '回到指南路三段校區與便利商店街廓',
               badge: '文山',
               badgeColor: '#2f6f4f',
+              transitTarget: { x: 4439.1, z: 6140.96, zoneId: 'nccu' },
               onSelect: () => {
                 closeDialog?.();
                 teleport?.(4439.1, 6140.96, { transitionLabel: '前往｜政大實小・北政國中' });
@@ -208,6 +209,7 @@ export default defineObject({
               sub: '漫步四維道中軸、羅馬廣場，或沿秀明路前往動物園轉乘文湖線',
               badge: '政大',
               badgeColor: '#8d2f2b',
+              transitTarget: { x: 4134, z: 5805, zoneId: 'nccu' },
               onSelect: () => {
                 closeDialog?.();
                 teleport?.(4134, 5805, { transitionLabel: '前往｜政治大學' });

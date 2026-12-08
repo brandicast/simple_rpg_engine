@@ -191,6 +191,7 @@ export default defineObject({
               sub: '沿巷口前往緊鄰的政大附設實驗小學',
               badge: '實小',
               badgeColor: '#3d7a5c',
+              transitTarget: { x: 4526, z: 6134, zoneId: 'nccu-es' },
               onSelect: () => {
                 closeDialog?.();
                 teleport?.(4526, 6134, { transitionLabel: '前往｜政大附設實驗小學' });
@@ -201,6 +202,7 @@ export default defineObject({
               sub: '步行前往景美溪畔田徑場與體育館',
               badge: '運動',
               badgeColor: '#c85038',
+              transitTarget: { x: 4026, z: 6008, zoneId: 'nccu' },
               onSelect: () => {
                 closeDialog?.();
                 teleport?.(4026, 6008, { transitionLabel: '前往｜政大操場・體育館' });
@@ -211,6 +213,7 @@ export default defineObject({
               sub: '探訪小坑溪畔百年老朴樹與石板土地公廟',
               badge: '綠地',
               badgeColor: '#365842',
+              transitTarget: { x: 4836, z: 6085, zoneId: 'nccu-es' },
               onSelect: () => {
                 closeDialog?.();
                 teleport?.(4836, 6085, { transitionLabel: '前往｜文山區・清溪綠地' });
@@ -237,6 +240,7 @@ export default defineObject({
               sub: '沿指南路三段漫步至親水公園',
               badge: '綠地',
               badgeColor: '#365842',
+              transitTarget: { x: 4836, z: 6085, zoneId: 'nccu-es' },
               onSelect: () => {
                 closeDialog?.();
                 teleport?.(4836, 6085, { transitionLabel: '前往｜文山區・清溪綠地' });
@@ -247,6 +251,7 @@ export default defineObject({
               sub: '沿指南路三段 2 巷拜訪鄰近學區',
               badge: '國中',
               badgeColor: '#7a2d22',
+              transitTarget: { x: 4366, z: 6090, zoneId: 'nccu' },
               onSelect: () => {
                 closeDialog?.();
                 teleport?.(4366, 6090, { transitionLabel: '前往｜北政國中' });
@@ -257,6 +262,7 @@ export default defineObject({
               sub: '沿指南路二段返回四維道校門',
               badge: '政大',
               badgeColor: '#8d2f2b',
+              transitTarget: { x: 4134, z: 5805, zoneId: 'nccu' },
               onSelect: () => {
                 closeDialog?.();
                 teleport?.(4134, 5805, { transitionLabel: '前往｜政治大學' });

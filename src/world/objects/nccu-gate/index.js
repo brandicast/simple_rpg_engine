@@ -154,6 +154,7 @@ export default defineObject({
               sub: '賞溪聽泉、探訪百年老朴樹與百年石板土地公廟',
               badge: '綠地',
               badgeColor: '#365842',
+              transitTarget: { x: 4836, z: 6085, zoneId: 'nccu-es' },
               onSelect: () => {
                 closeDialog?.();
                 teleport?.(4836, 6085, { transitionLabel: '前往｜文山區・清溪綠地' });
@@ -164,6 +165,7 @@ export default defineObject({
               sub: '探索指南路三段學區街道與兩校校門',
               badge: '學區',
               badgeColor: '#2f6f4f',
+              transitTarget: { x: 4526, z: 6134, zoneId: 'nccu-es' },
               onSelect: () => {
                 closeDialog?.();
                 teleport?.(4526, 6134, { transitionLabel: '前往｜北政國中・政大實小' });
@@ -174,6 +176,7 @@ export default defineObject({
               sub: '景美溪畔 400m 田徑場、體育館、網球場與河堤球場',
               badge: '運動',
               badgeColor: '#c85038',
+              transitTarget: { x: 4026, z: 6008, zoneId: 'nccu' },
               onSelect: () => {
                 closeDialog?.();
                 teleport?.(4026, 6008, { transitionLabel: '前往｜政大操場・體育館' });

@@ -371,6 +371,7 @@ export default defineObject({
               sub: '返回指南路二段校門與校園中軸',
               badge: '政大',
               badgeColor: '#8d2f2b',
+              transitTarget: { x: 4134, z: 5805, zoneId: 'nccu' },
               onSelect: () => {
                 closeDialog?.();
                 teleport?.(4134, 5805, { transitionLabel: '前往｜政治大學正門' });
@@ -381,6 +382,7 @@ export default defineObject({
               sub: '沿指南路三段造訪學區街道',
               badge: '學區',
               badgeColor: '#2f6f4f',
+              transitTarget: { x: 4526, z: 6134, zoneId: 'nccu-es' },
               onSelect: () => {
                 closeDialog?.();
                 teleport?.(4526, 6134, { transitionLabel: '前往｜北政國中・政大實小' });
@@ -391,6 +393,7 @@ export default defineObject({
               sub: '沿新光路一段／二段前往捷運站與動物園',
               badge: 'BR01',
               badgeColor: '#c48c31',
+              transitTarget: { x: 4480.76, z: 4605.34, zoneId: 'taipei-zoo', stationId: 'mrt:taipei-zoo' },
               onSelect: () => {
                 closeDialog?.();
                 teleport?.(4480.76, 4605.34, { transitionLabel: '前往｜動物園捷運站' });

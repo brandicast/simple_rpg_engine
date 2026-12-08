@@ -1,6 +1,6 @@
 /**
  * simple_rpg_engine — 獨立批次 NPC 匯入工具伺服器（tools/batch-npc-importer/）
- * 直接讀寫 photos-inbox/npcs/batch/ 並呼叫 scripts/batch-import-npcs.mjs 生成 src/world/npcs/，預設埠 5182
+ * 直接讀寫 <pack>/photos-inbox/npcs/batch/ 並呼叫 scripts/batch-import-npcs.mjs 生成 <pack>/npcs/，預設埠 5182
  */
 import fs from 'node:fs';
 import path from 'node:path';

@@ -156,6 +156,7 @@ export default defineObject({
               sub: '沿政大一街下坡前往親水步道與百年老朴樹',
               badge: '綠地',
               badgeColor: '#365842',
+              transitTarget: { x: 4836, z: 6085, zoneId: 'nccu-es' },
               onSelect: () => {
                 closeDialog?.();
                 teleport?.(4836, 6085, { transitionLabel: '前往｜文山區・清溪綠地' });
@@ -166,6 +167,7 @@ export default defineObject({
               sub: '下山經指南路二段返回四維道校門',
               badge: '政大',
               badgeColor: '#8d2f2b',
+              transitTarget: { x: 4134, z: 5805, zoneId: 'nccu' },
               onSelect: () => {
                 closeDialog?.();
                 teleport?.(4134, 5805, { transitionLabel: '前往｜政治大學正門' });
