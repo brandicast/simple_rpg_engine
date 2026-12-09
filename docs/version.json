@@ -1,0 +1,8 @@
+{
+  "version": "v2026.12.09-r07+pwa-auto-update",
+  "shortVersion": "v2026.12.09-r07",
+  "date": "2026-12-09",
+  "revision": 7,
+  "tag": "pwa-auto-update",
+  "summary": "PWA 沿用 APP_VERSION 單一版號實作自動偵測新版與清快取自動更新"
+}

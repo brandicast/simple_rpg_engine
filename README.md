@@ -19,7 +19,7 @@
 ```powershell
 npm install
 
-# 1) 啟動完整遊戲（載入目前 active-pack.json 啟用的遊戲資料包，例如 game-packs/<pack-id>/）
+# 1) 啟動完整開發伺服器（首頁顯示 game-packs/packs.json 中上架的遊戲大廳，點選資料包按需載入）
 npm run dev
 
 # 2) 僅啟動主程式引擎（無資料包獨立參考模式：僅 default-hero 與預設參考模型）
@@ -29,9 +29,10 @@ npm run dev:engine
 npm run tools
 ```
 
-- **一般玩家入口**：`http://localhost:5173`（或同區網手機／平板開啟），畫面純淨無開發工具。
+- **一般玩家入口（遊戲大廳）**：`http://localhost:5173` 會先進入由 `game-packs/packs.json` 控制的 **遊戲大廳首頁（Landing Page）**，列出所有已上架資料包與本地存檔進度；點選遊戲後切換至 `?pack=<id>` 按需載入並進入該遊戲開場頁。
+- **行動裝置／iPad PWA 全螢幕**：支援瀏覽器「加入主畫面」以獨立 PWA 全螢幕模式（隱藏網址列與工具列）遊玩。
 - **管理控制面板**：任何以 **`/iamgod`** 結尾的路徑（如 `/iamgod`、`/simple_rpg_engine/iamgod`、`#/iamgod`），開放吉卜力三主題切換、主角更換、氣象／日夜設定、生活圈傳送與「選取大樓」。
-- **以指定資料包打包另一款遊戲**：
+- **以指定單一資料包直接啟動／打包（略過大廳）**：
   ```powershell
   $env:GAME_PACK = 'my-other-game'   # 或外部絕對路徑 D:\games\my-other-game
   npm run check; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

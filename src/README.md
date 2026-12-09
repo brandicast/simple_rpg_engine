@@ -21,17 +21,15 @@ npm run build:pages     # 建置純主程式參考版至 docs/index.html（供 G
 
 ---
 
-## 二、與遊戲資料包的無環介面契約（DAG Virtual Modules）
+## 二、與遊戲資料包的多包按需載入架構（Lazy Virtual Modules）
 
-為徹底避免資料包模組反向引用 `@engine/*` 時與全域設定發生 ESM 循環依賴（開機 TDZ 崩潰），[vite.config.js](../vite.config.js) 將資料包注入拆分為 **5 個嚴格單向（DAG）虛擬模組**：
+為確保遊戲大廳首頁（[src/entry.js](./entry.js) ➔ [src/ui/landing-page.js](./ui/landing-page.js)）輕量快速載入，並徹底避免資料包模組反向引用 `@engine/*` 時發生 ESM 循環依賴，[vite.config.js](../vite.config.js) 將資料包注入拆分為 **三個層級的虛擬模組**，由零外部依賴的 [src/core/pack-runtime.js](./core/pack-runtime.js) 在啟動 [src/main.js](./main.js) 前注入選定資料包：
 
-| 虛擬模組 | 引擎匯入點 | 資料來源 | 純引擎模式行為 |
+| 虛擬模組 | 引擎匯入點 | 資料來源 | 行為 |
 | --- | --- | --- | --- |
-| `virtual:game-pack-config`（**零外部 import 葉節點**） | [src/core/game-config.js](./core/game-config.js) | `<pack>/game.json` | 回傳 `DEFAULT_GAME_CONFIG`（標題、起點 `(0,0)`、`default-hero`） |
-| `virtual:game-pack-quests` | [src/world/quests/index.js](./world/quests/index.js) | `<pack>/quests/*.{json,js}` | 回傳 `[]` |
-| `virtual:game-pack-players` | [src/actors/player-models/index.js](./actors/player-models/index.js) | `<pack>/player-models/*/index.js` | 回傳 `[]`（只載入 `default-hero`） |
-| `virtual:game-pack-objects` | [src/world/objects/index.js](./world/objects/index.js) | `<pack>/objects/*/index.js` | 回傳 `[]`（只載入共享地標） |
-| `virtual:game-pack-npcs` | [src/world/npcs/index.js](./world/npcs/index.js) | `<pack>/npcs/*/*/index.js` | 回傳 `[]` |
+| `virtual:game-pack-catalog` | [src/entry.js](./entry.js) | `game-packs/packs.json`＋各上架包摘要 | 提供大廳卡片清單與動態載入函式 `loadPackMeta(id)` / `loadPackContent(id)`（純引擎模式為 `forceSinglePack: true`） |
+| `virtual:game-pack-meta/<id>`（**純 JSON 葉節點**） | `loadPackMeta(id)` ➔ [src/core/game-config.js](./core/game-config.js) | `<pack>/game.json` | 動態載入選定遊戲包的設定（`DEFAULT_GAME_CONFIG` 作為保底） |
+| `virtual:game-pack-content/<id>` | `loadPackContent(id)` ➔ `quests/`、`player-models/`、`objects/`、`npcs/` | `<pack>/{quests,player-models,objects,npcs}/` | 玩家點選該遊戲包後才動態下載該包的獨立 chunk |
 
 ---
 

@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { resolveGamePack } from './lib/game-pack-config.mjs';
+import { PACKS_CATALOG_PATH, PACK_SLUG_REGEX, resolveGamePack } from './lib/game-pack-config.mjs';
 import { extractNpcDialogNodesFromCode } from './lib/parse-npc-dialog-meta.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -257,6 +257,26 @@ function checkPackTransitLocks(packQuestIds) {
   }
 }
 
+function checkPacksCatalog() {
+  if (!fs.existsSync(PACKS_CATALOG_PATH)) return;
+  try {
+    const parsed = JSON.parse(fs.readFileSync(PACKS_CATALOG_PATH, 'utf8').replace(/^\uFEFF/, ''));
+    if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.packs)) {
+      errors.push('[packs.json] 根物件必須包含 packs 陣列');
+      return;
+    }
+    for (const item of parsed.packs) {
+      const id = String(typeof item === 'string' ? item : item?.id || '').trim();
+      if (!id || !PACK_SLUG_REGEX.test(id)) {
+        errors.push(`[packs.json] 無效的資料包 ID："${id}"`);
+      }
+    }
+  } catch (err) {
+    errors.push(`[packs.json] JSON 解析失敗：${err.message}`);
+  }
+}
+
+checkPacksCatalog();
 checkPackGameJson();
 const sharedObjectCount = checkCollection(path.join(root, 'src/world/objects'), 'engine-object');
 const sharedPlayerCount = checkCollection(path.join(root, 'src/actors/player-models'), 'engine-player');

@@ -57,6 +57,7 @@ export function createQuestPanel(parentEl, { onOpenVictory } = {}) {
   let collapsed = getInitialCollapsed();
   let activeTab = 'active'; // 'active' | 'completed'
   let toastTimer = 0;
+  let hasCollapsedPreview = false;
 
   panel.innerHTML = `
     <div class="quest-header" id="quest-panel-header">
@@ -69,6 +70,7 @@ export function createQuestPanel(parentEl, { onOpenVictory } = {}) {
         <button type="button" class="hud-btn quest-toggle-btn" id="btn-toggle-quest-panel">收合 ▾</button>
       </div>
     </div>
+    <div class="quest-collapsed-preview" id="quest-collapsed-preview" role="button" tabindex="0" aria-label="展開任務面板"></div>
     <div class="quest-body" id="quest-panel-body">
       <div class="quest-available-banner" id="quest-available-banner" style="display: none"></div>
       <button type="button" class="quest-available-banner quest-victory-banner" id="quest-victory-banner" style="display: none">
@@ -87,6 +89,7 @@ export function createQuestPanel(parentEl, { onOpenVictory } = {}) {
   const headerEl = panel.querySelector('#quest-panel-header');
   const toggleBtn = panel.querySelector('#btn-toggle-quest-panel');
   const summaryPill = panel.querySelector('#quest-summary-pill');
+  const collapsedPreviewEl = panel.querySelector('#quest-collapsed-preview');
   const availableBannerEl = panel.querySelector('#quest-available-banner');
   const victoryBannerEl = panel.querySelector('#quest-victory-banner');
   const bodyEl = panel.querySelector('#quest-panel-body');
@@ -96,6 +99,9 @@ export function createQuestPanel(parentEl, { onOpenVictory } = {}) {
   function applyCollapsedState() {
     panel.classList.toggle('collapsed', collapsed);
     bodyEl.style.display = collapsed ? 'none' : 'flex';
+    if (collapsedPreviewEl) {
+      collapsedPreviewEl.style.display = collapsed && hasCollapsedPreview ? 'flex' : 'none';
+    }
     toggleBtn.textContent = collapsed ? '展開 ▸' : '收合 ▾';
   }
 
@@ -110,6 +116,16 @@ export function createQuestPanel(parentEl, { onOpenVictory } = {}) {
   headerEl.addEventListener('click', (e) => {
     if (e.target === toggleBtn) return;
     toggleCollapsed();
+  });
+  collapsedPreviewEl?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleCollapsed(e);
+  });
+  collapsedPreviewEl?.addEventListener('keydown', (e) => {
+    if (e.code === 'Enter' || e.code === 'Space') {
+      e.preventDefault();
+      toggleCollapsed(e);
+    }
   });
 
   victoryBannerEl?.addEventListener('click', (e) => {
@@ -193,6 +209,58 @@ export function createQuestPanel(parentEl, { onOpenVictory } = {}) {
     return card;
   }
 
+  function renderCollapsedPreview(snapshot) {
+    if (!collapsedPreviewEl) return;
+    collapsedPreviewEl.innerHTML = '';
+    const { counts } = snapshot;
+    const activeItems = snapshot.active || [];
+
+    if (activeItems.length > 0) {
+      for (const q of activeItems) {
+        const row = document.createElement('div');
+        row.className = 'quest-collapsed-item';
+
+        const cat = CATEGORY_META[q.category] || CATEGORY_META.side;
+        const catBadge = document.createElement('span');
+        catBadge.className = `quest-cat-badge ${cat.cls} compact`;
+        catBadge.textContent = cat.label;
+
+        const title = document.createElement('span');
+        title.className = 'quest-collapsed-title';
+        title.textContent = q.title;
+        row.append(catBadge, title);
+
+        const objs = q.objectives || [];
+        if (objs.length > 0) {
+          const doneCount = objs.filter((o) => o.done).length;
+          const progress = document.createElement('span');
+          progress.className = 'quest-collapsed-progress';
+          progress.textContent = `${doneCount}/${objs.length}`;
+          row.appendChild(progress);
+        }
+
+        collapsedPreviewEl.appendChild(row);
+      }
+      hasCollapsedPreview = true;
+    } else if (snapshot.allCompleted && counts.available === 0) {
+      const note = document.createElement('div');
+      note.className = 'quest-collapsed-note victory';
+      note.textContent = '🎉 全任務達成！點此展開';
+      collapsedPreviewEl.appendChild(note);
+      hasCollapsedPreview = true;
+    } else if (counts.available > 0) {
+      const note = document.createElement('div');
+      note.className = 'quest-collapsed-note';
+      note.textContent = `💬 有 ${counts.available} 個可接任務`;
+      collapsedPreviewEl.appendChild(note);
+      hasCollapsedPreview = true;
+    } else {
+      hasCollapsedPreview = false;
+    }
+
+    collapsedPreviewEl.style.display = collapsed && hasCollapsedPreview ? 'flex' : 'none';
+  }
+
   function render(snapshot) {
     if (!snapshot) return;
     const { counts } = snapshot;
@@ -200,6 +268,7 @@ export function createQuestPanel(parentEl, { onOpenVictory } = {}) {
       counts.available > 0
         ? `${counts.active} 進行・${counts.completed} 完成・${counts.available} 可接`
         : `${counts.active} 進行・${counts.completed} 完成`;
+    renderCollapsedPreview(snapshot);
 
     if (counts.available > 0) {
       availableBannerEl.style.display = 'block';

@@ -3,6 +3,8 @@
  * 支援新海誠晴空動畫（shinkai，預設）與吉卜力三風格（ghibli、ghibli-4tone、ghibli-oil），
  * 並支援網址參數與 localStorage 記憶偏好
  */
+import { getDefaultThemeId } from '../../core/game-config.js';
+import { isGodModeUri } from '../../core/god-mode.js';
 import { ghibli4ToneTheme } from './ghibli-4tone.js';
 import { ghibliOilTheme } from './ghibli-oil.js';
 import { ghibliTheme } from './ghibli.js';
@@ -116,12 +118,16 @@ export function isPostProcessEnabled() {
 export function initWorldTheme() {
   const storage = safeGetStorage();
 
+  const allowLocalOverride = isGodModeUri();
   const urlTheme = String(readSearchParam('theme') || '').trim().toLowerCase();
   const savedTheme = String(storage?.getItem(THEME_STORAGE_KEY) || '').trim().toLowerCase();
+  const packDefaultTheme = String(getDefaultThemeId() || '').trim().toLowerCase();
   if (THEME_MAP[urlTheme]) {
     activeThemeId = urlTheme;
-  } else if (THEME_MAP[savedTheme]) {
+  } else if (allowLocalOverride && THEME_MAP[savedTheme]) {
     activeThemeId = savedTheme;
+  } else if (THEME_MAP[packDefaultTheme]) {
+    activeThemeId = packDefaultTheme;
   } else {
     activeThemeId = 'shinkai';
   }

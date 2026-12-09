@@ -37,6 +37,7 @@ import {
   getStartPosition,
 } from './core/game-config.js';
 import { state } from './core/state.js';
+import { isGodModeUri } from './core/god-mode.js';
 import { initInput, syncDeviceInputMode } from './core/input.js';
 import { isAutoLandscapeActive, mapClientOffsetFromRectCenter } from './core/fullscreen.js';
 import { APP_VERSION } from './core/version.js';
@@ -83,7 +84,7 @@ import {
   updatePlayer,
 } from './actors/player.js';
 import { refreshAllNpcTheme, setGlobalNpcStyle, updateIndoorNpcRigs } from './world/npc-kit.js';
-import { playerModels } from './actors/player-models/index.js';
+import { playerModels, discoverPlayerModels } from './actors/player-models/index.js';
 import {
   closeDialog,
   openDialog,
@@ -108,6 +109,7 @@ mountEngine(appEl);
 initWorldTheme();
 applyRenderTheme(getActiveTheme());
 
+discoverPlayerModels();
 discoverObjects();
 discoverNpcs();
 discoverQuests();
@@ -354,7 +356,7 @@ async function restartGame() {
 
 async function continueGame(saved) {
   closeDialog();
-  if (!hasExplicitPlayerModelPreference() && saved?.player?.modelId) {
+  if (isGodModeUri() && !hasExplicitPlayerModelPreference() && saved?.player?.modelId) {
     setPlayerModelPreference(saved.player.modelId, { persist: false });
   }
   const startPos = getStartPosition();
@@ -530,13 +532,6 @@ const startOverlay = createStartOverlay(document.getElementById('hud'), {
   onStartNew: startNewGame,
   onContinue: continueGame,
   onRestart: restartGame,
-  onSelectPlayerModel: (id) => {
-    setPlayerModelPreference(id);
-    saveNow(true);
-  },
-  onSelectTheme: (themeId) => {
-    setActiveTheme(themeId);
-  },
 });
 
 registerSystemActions({

@@ -3,11 +3,13 @@
  * 顯示於畫面下方，保留上方視野讓玩家欣賞主角在 3D 世界中開心歡呼，
  * 並提供「重新開始冒險」與「繼續自由探索」兩個選項。
  */
-import { GAME_CONFIG, getSaveNamespace, getStartPosition } from '../core/game-config.js';
+import { GAME_CONFIG, getSaveNamespace, getStartPosition, getVictoryConfig } from '../core/game-config.js';
 import { blurActiveElement } from '../core/input.js';
 
 const CONFETTI_COLORS = ['#ffb627', '#4ecdc4', '#ff6b6b', '#6fa87f', '#5ca4ea', '#f7d060'];
 const CONFETTI_COUNT = 26;
+const BIRTHDAY_ICONS = ['🎈', '🎂', '🎉', '✨', '🎁'];
+const BIRTHDAY_FLOAT_COUNT = 10;
 
 function safeGetStorage() {
   try {
@@ -28,7 +30,7 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
-function renderConfettiHtml() {
+function renderConfettiHtml(isBirthday = false) {
   const pieces = [];
   for (let i = 0; i < CONFETTI_COUNT; i++) {
     const left = ((i * 37 + 7) % 96) + 2;
@@ -41,6 +43,17 @@ function renderConfettiHtml() {
     pieces.push(
       `<span class="victory-confetti" style="left:${left}%;width:${width}px;height:${height}px;background:${color};border-radius:${radius};animation-delay:-${delay.toFixed(2)}s;animation-duration:${duration.toFixed(2)}s"></span>`
     );
+  }
+  if (isBirthday) {
+    for (let i = 0; i < BIRTHDAY_FLOAT_COUNT; i++) {
+      const left = ((i * 43 + 5) % 92) + 4;
+      const delay = ((i * 17) % 20) * 0.25;
+      const duration = 5.2 + (i % 4) * 0.85;
+      const icon = BIRTHDAY_ICONS[i % BIRTHDAY_ICONS.length];
+      pieces.push(
+        `<span class="victory-balloon" style="left:${left}%;animation-delay:-${delay.toFixed(2)}s;animation-duration:${duration.toFixed(2)}s">${icon}</span>`
+      );
+    }
   }
   return pieces.join('');
 }
@@ -96,20 +109,31 @@ export function createVictoryOverlay(parentEl, { onRestart, onContinue } = {}) {
     const startCoordsText = `(${Number(startPos.x) || 0}, ${Number(startPos.z) || 0})`;
     const startLabel = startPos.locationLabel || `${startZone} ${startCoordsText}`;
     const gameTitle = GAME_CONFIG.title || '實景探險世界';
+    const vCfg = getVictoryConfig();
+    const isBirthday = vCfg.style === 'birthday';
+    const badgeText =
+      vCfg.badge || (isBirthday ? '🎂 生日快樂・全任務圓滿通關' : '🎉 全任務達成・冒險圓滿通關');
+    const titleText =
+      vCfg.title ||
+      (isBirthday ? '🎂 生日快樂！！' : `太棒了！你完成了《${gameTitle}》的所有任務！`);
+    const descText =
+      vCfg.message ||
+      (isBirthday
+        ? `恭喜完成《${gameTitle}》的所有任務！要回到 ${startLabel} 重新開始冒險，還是保留紀錄繼續自由探索？`
+        : `主角正為這趟精彩旅程開心歡呼！要回到 ${startLabel} 重新開始冒險，還是保留通關紀錄繼續自由探索？`);
     const completedCount = snapshot?.counts?.completed ?? snapshot?.completed?.length ?? 0;
     const totalCount = snapshot?.counts?.total ?? completedCount;
 
+    overlay.classList.toggle('victory-birthday', isBirthday);
     overlay.innerHTML = `
-      <div class="victory-confetti-layer" aria-hidden="true">${renderConfettiHtml()}</div>
+      <div class="victory-confetti-layer" aria-hidden="true">${renderConfettiHtml(isBirthday)}</div>
       <div class="victory-card">
         <div class="start-header-row">
-          <div class="start-badge">🎉 全任務達成・冒險圓滿通關</div>
+          <div class="start-badge">${escapeHtml(badgeText)}</div>
           <div class="victory-count-pill">已完成 ${completedCount} / ${totalCount} 項任務</div>
         </div>
-        <h2 class="victory-title">太棒了！你完成了《${escapeHtml(gameTitle)}》的所有任務！</h2>
-        <p class="victory-desc">
-          主角正為這趟精彩旅程開心歡呼！要回到 ${escapeHtml(startLabel)} 重新開始冒險，還是保留通關紀錄繼續自由探索？
-        </p>
+        <h2 class="victory-title">${escapeHtml(titleText)}</h2>
+        <p class="victory-desc">${escapeHtml(descText)}</p>
         <div class="victory-actions">
           <button type="button" class="start-btn start-btn-primary" id="btn-victory-restart">
             <span>🔄 重新開始冒險</span>

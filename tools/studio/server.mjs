@@ -8,10 +8,12 @@ import { fileURLToPath } from 'node:url';
 import {
   listGamePacks,
   readGameJson,
+  readPacksCatalog,
   resolveGamePack,
   scaffoldGamePack,
   writeActivePackId,
   writeGameJson,
+  writePacksCatalog,
 } from '../../scripts/lib/game-pack-config.mjs';
 import { projectLatLonToWorld } from '../../src/world/npc-appearance-parser.js';
 import { getBuiltinBusStops } from '../../src/world/scene/data/bus-network.js';
@@ -134,6 +136,7 @@ function buildPackSummaryPayload() {
   const active = getActiveGamePack();
   const config = readGameJson(active.rootDir, active.id);
   const packs = listGamePacks();
+  const catalog = readPacksCatalog();
   const meta = collectPackEditorMeta(active);
   return {
     ok: true,
@@ -141,6 +144,7 @@ function buildPackSummaryPayload() {
     activeRelRoot: active.relRoot,
     config,
     packs,
+    catalog,
     ...meta,
   };
 }
@@ -225,6 +229,18 @@ export function createStudioApiHandler() {
       sendJson(res, 200, {
         ...buildPackSummaryPayload(),
         config: saved,
+        check: checkRes,
+      });
+      return true;
+    }
+
+    if (req.method === 'PUT' && pathname === '/api/pack/catalog') {
+      const body = await readJsonBody(req);
+      const saved = writePacksCatalog(body.catalog || body);
+      const checkRes = body.runCheck !== false ? await runProjectScript('scripts/check.mjs') : null;
+      sendJson(res, 200, {
+        ...buildPackSummaryPayload(),
+        catalog: saved,
         check: checkRes,
       });
       return true;

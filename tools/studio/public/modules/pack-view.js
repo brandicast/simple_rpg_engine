@@ -9,6 +9,7 @@ export function initPackView({ apiJson, setStatus, onPackChanged }) {
   const cfgNamespace = document.getElementById('p-cfg-namespace');
   const cfgDesc = document.getElementById('p-cfg-desc');
   const cfgModel = document.getElementById('p-cfg-model');
+  const cfgTheme = document.getElementById('p-cfg-theme');
   const cfgGps = document.getElementById('p-cfg-gps');
   const cfgX = document.getElementById('p-cfg-x');
   const cfgZ = document.getElementById('p-cfg-z');
@@ -20,6 +21,10 @@ export function initPackView({ apiJson, setStatus, onPackChanged }) {
   const cfgHomeRoom = document.getElementById('p-cfg-home-room');
   const cfgHomeName = document.getElementById('p-cfg-home-name');
   const cfgHomeFloor = document.getElementById('p-cfg-home-floor');
+  const cfgVictoryStyle = document.getElementById('p-cfg-victory-style');
+  const cfgVictoryBadge = document.getElementById('p-cfg-victory-badge');
+  const cfgVictoryTitle = document.getElementById('p-cfg-victory-title');
+  const cfgVictoryMessage = document.getElementById('p-cfg-victory-message');
 
   const newId = document.getElementById('p-new-id');
   const newTitle = document.getElementById('p-new-title');
@@ -32,7 +37,13 @@ export function initPackView({ apiJson, setStatus, onPackChanged }) {
   const packTabPanels = {
     general: document.getElementById('pack-tab-general'),
     transit: document.getElementById('pack-tab-transit'),
+    catalog: document.getElementById('pack-tab-catalog'),
   };
+  const catTitleEl = document.getElementById('p-cat-title');
+  const catSubtitleEl = document.getElementById('p-cat-subtitle');
+  const catStandaloneEl = document.getElementById('p-cat-standalone');
+  const catPacksEl = document.getElementById('p-cat-packs');
+  const saveCatalogBtn = document.getElementById('p-btn-save-catalog');
   const transitSummaryPill = document.getElementById('p-transit-summary-pill');
   const transitListEl = document.getElementById('p-transit-list');
   const transitEditorTitle = document.getElementById('p-transit-editor-title');
@@ -44,6 +55,8 @@ export function initPackView({ apiJson, setStatus, onPackChanged }) {
   const clearTransitBtn = document.getElementById('p-btn-clear-transit');
 
   let currentConfig = null;
+  let currentCatalog = { landingTitle: '', landingSubtitle: '', includeStandalone: false, packs: [] };
+  let knownPacks = [];
   let transitLocks = { zones: {}, stations: {} };
   let transitMeta = { zones: [], mrtStations: [], busStops: [] };
   let packQuests = [];
@@ -336,6 +349,7 @@ export function initPackView({ apiJson, setStatus, onPackChanged }) {
     cfgDesc.value = cfg.description || '';
     cfgModel.value = cfg.player?.defaultModelId || 'default-hero';
     if (!cfgModel.value && cfgModel.options.length > 0) cfgModel.selectedIndex = 0;
+    if (cfgTheme) cfgTheme.value = cfg.visualTheme || 'shinkai';
 
     const sp = cfg.player?.startPosition || {};
     cfgX.value = sp.x ?? 0;
@@ -351,16 +365,116 @@ export function initPackView({ apiJson, setStatus, onPackChanged }) {
     cfgHomeName.value = home.name || '';
     cfgHomeFloor.value = home.floor ?? 1;
 
+    const vic = cfg.victory || {};
+    if (cfgVictoryStyle) cfgVictoryStyle.value = vic.style === 'birthday' ? 'birthday' : 'cheer';
+    if (cfgVictoryBadge) cfgVictoryBadge.value = vic.badge || '';
+    if (cfgVictoryTitle) cfgVictoryTitle.value = vic.title || '';
+    if (cfgVictoryMessage) cfgVictoryMessage.value = vic.message || '';
+
     transitLocks = sanitizeClientTransitLocks(cfg.transitLocks);
     transitMeta = data.transitMeta || { zones: [], mrtStations: [], busStops: [] };
     packQuests = Array.isArray(data.quests) ? data.quests : [];
+    knownPacks = Array.isArray(data.packs) ? data.packs : [];
+    currentCatalog = data.catalog || {
+      landingTitle: '3D 實景探險遊戲大廳',
+      landingSubtitle: '選擇一款遊戲資料包，展開你的吉卜力手繪 3D 冒險旅程',
+      includeStandalone: false,
+      packs: [],
+    };
     if (!getTargetMeta(selectedTarget) && transitMeta.zones?.length > 0) {
       selectedTarget = { kind: 'zone', key: transitMeta.zones[0].id };
     }
     updateTransitSummaryPill();
     renderTransitList();
     renderTransitEditor();
+    renderCatalogEditor();
   }
+
+  function renderCatalogEditor() {
+    if (!catTitleEl || !catPacksEl) return;
+    catTitleEl.value = currentCatalog.landingTitle || '';
+    if (catSubtitleEl) catSubtitleEl.value = currentCatalog.landingSubtitle || '';
+    if (catStandaloneEl) catStandaloneEl.checked = Boolean(currentCatalog.includeStandalone);
+
+    const packMap = new Map(knownPacks.map((p) => [p.id, p]));
+    const rows = Array.isArray(currentCatalog.packs) ? [...currentCatalog.packs] : [];
+    rows.sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0) || a.id.localeCompare(b.id));
+
+    catPacksEl.innerHTML = '';
+    if (rows.length === 0) {
+      catPacksEl.innerHTML = '<div class="subtitle">尚未偵測到任何遊戲資料包。</div>';
+      return;
+    }
+
+    for (const item of rows) {
+      const meta = packMap.get(item.id);
+      const row = document.createElement('div');
+      row.className = 'file-item';
+      row.style.gap = '10px';
+
+      const info = document.createElement('div');
+      const titleStrong = document.createElement('strong');
+      titleStrong.textContent = meta ? `${meta.title} (${item.id})` : item.id;
+      const subDiv = document.createElement('div');
+      subDiv.style.cssText = 'font-size:11px;color:#6b5342;';
+      subDiv.textContent = meta ? meta.subtitle : '（尚未在本機 game-packs/ 找到目錄）';
+      info.append(titleStrong, subDiv);
+
+      const controls = document.createElement('div');
+      controls.className = 'row-actions';
+
+      const chkLbl = document.createElement('label');
+      chkLbl.className = 'chk-inline';
+      const chk = document.createElement('input');
+      chk.type = 'checkbox';
+      chk.checked = item.enabled !== false;
+      chk.addEventListener('change', () => {
+        item.enabled = chk.checked;
+      });
+      chkLbl.append(chk, document.createTextNode('上架首頁'));
+
+      const ordLbl = document.createElement('label');
+      ordLbl.className = 'chk-inline';
+      ordLbl.textContent = '排序';
+      const ordInp = document.createElement('input');
+      ordInp.type = 'number';
+      ordInp.value = String(item.order ?? 1);
+      ordInp.style.cssText = 'width:58px;margin-left:4px;padding:3px 6px;';
+      ordInp.addEventListener('input', () => {
+        item.order = Number(ordInp.value) || 1;
+      });
+      ordLbl.appendChild(ordInp);
+
+      controls.append(chkLbl, ordLbl);
+      row.append(info, controls);
+      catPacksEl.appendChild(row);
+    }
+  }
+
+  saveCatalogBtn?.addEventListener('click', async () => {
+    try {
+      const payload = {
+        landingTitle: catTitleEl?.value.trim() || '3D 實景探險遊戲大廳',
+        landingSubtitle: catSubtitleEl?.value.trim() || '',
+        includeStandalone: Boolean(catStandaloneEl?.checked),
+        packs: (currentCatalog.packs || []).map((p, idx) => ({
+          id: p.id,
+          enabled: p.enabled !== false,
+          order: Number.isFinite(Number(p.order)) ? Math.round(Number(p.order)) : idx + 1,
+        })),
+      };
+      setStatus('正在寫入 game-packs/packs.json 並執行 npm run check...');
+      const res = await apiJson('/api/pack/catalog', {
+        method: 'PUT',
+        body: JSON.stringify({ catalog: payload, runCheck: true }),
+      });
+      populateForm(res);
+      const checkMsg = res.check?.ok ? '｜npm run check 通過' : '';
+      setStatus(`已儲存 game-packs/packs.json${checkMsg}`, 'ok');
+    } catch (err) {
+      setStatus(err.message, 'error');
+    }
+  });
 
   async function refresh() {
     const data = await apiJson('/api/pack');
@@ -419,6 +533,13 @@ export function initPackView({ apiJson, setStatus, onPackChanged }) {
         welcomeTitle: cfgWelcome.value.trim(),
         description: cfgDesc.value.trim(),
         saveNamespace: cfgNamespace.value.trim(),
+        visualTheme: cfgTheme?.value || 'shinkai',
+        victory: {
+          style: cfgVictoryStyle?.value === 'birthday' ? 'birthday' : 'cheer',
+          badge: cfgVictoryBadge?.value.trim() || '',
+          title: cfgVictoryTitle?.value.trim() || '',
+          message: cfgVictoryMessage?.value.trim() || '',
+        },
         player: {
           ...(currentConfig?.player || {}),
           defaultModelId: cfgModel.value || 'default-hero',

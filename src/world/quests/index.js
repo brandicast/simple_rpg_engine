@@ -1,11 +1,12 @@
 /**
- * 從目前啟用的遊戲資料包（<pack>/quests/*.{json,js}）載入所有任務定義
+ * 從目前選定的遊戲資料包（<pack>/quests/*.{json,js}）載入所有任務定義
  */
-import { packQuestEntries } from 'virtual:game-pack-quests';
+import { getActivePackContent } from '../../core/pack-runtime.js';
 import { defineQuest, registerQuest, registeredQuests } from './registry.js';
 
 export function discoverQuests() {
-  for (const entry of packQuestEntries || []) {
+  const packQuestEntries = getActivePackContent().quests || [];
+  for (const entry of packQuestEntries) {
     const raw = entry?.module;
     const list = Array.isArray(raw) ? raw : raw ? [raw] : [];
     for (const q of list) {

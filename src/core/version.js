@@ -4,13 +4,48 @@
  * 每次修改可執行 `npm run bump-version -- <tag> "<摘要>"` 自動依當日日期遞增修訂次數
  */
 export const APP_VERSION = {
-  "version": "v2026.12.09-r02+victory-cheer-screen",
-  "shortVersion": "v2026.12.09-r02",
+  "version": "v2026.12.09-r07+pwa-auto-update",
+  "shortVersion": "v2026.12.09-r07",
   "date": "2026-12-09",
-  "revision": 2,
-  "tag": "victory-cheer-screen",
-  "summary": "新增全任務完成主角歡呼通關畫面與重新開始／繼續探索選項",
+  "revision": 7,
+  "tag": "pwa-auto-update",
+  "summary": "PWA 沿用 APP_VERSION 單一版號實作自動偵測新版與清快取自動更新",
   "history": [
+    {
+      "version": "v2026.12.09-r07+pwa-auto-update",
+      "date": "2026-12-09",
+      "revision": 7,
+      "tag": "pwa-auto-update",
+      "summary": "PWA 沿用 APP_VERSION 單一版號實作自動偵測新版與清快取自動更新"
+    },
+    {
+      "version": "v2026.12.09-r06+quest-collapsed-titles",
+      "date": "2026-12-09",
+      "revision": 6,
+      "tag": "quest-collapsed-titles",
+      "summary": "任務面板收合狀態下維持顯示進行中任務名稱清單與進度"
+    },
+    {
+      "version": "v2026.12.09-r05+pwa-bread-icon-banner",
+      "date": "2026-12-09",
+      "revision": 5,
+      "tag": "pwa-bread-icon-banner",
+      "summary": "強化平板大廳首頁加入主畫面全螢幕引導並改用 bread.jpg 作為主畫面 PWA 圖示"
+    },
+    {
+      "version": "v2026.12.09-r04+ipad-hud-birthday-victory",
+      "date": "2026-12-09",
+      "revision": 4,
+      "tag": "ipad-hud-birthday-victory",
+      "summary": "移除首頁風格與主角選單改由工坊決定、調整平板搖桿與置中全螢幕鈕、新增生日快樂通關慶祝畫面"
+    },
+    {
+      "version": "v2026.12.09-r03+landing-page-pwa-ipad",
+      "date": "2026-12-09",
+      "revision": 3,
+      "tag": "landing-page-pwa-ipad",
+      "summary": "新增多資料包遊戲大廳首頁（packs.json＋工坊管理），修復 iPad 旋轉右半邊藍底並補齊 PWA 全螢幕規格"
+    },
     {
       "version": "v2026.12.09-r02+victory-cheer-screen",
       "date": "2026-12-09",
@@ -185,41 +220,6 @@ export const APP_VERSION = {
       "revision": 17,
       "tag": "fix-bluescreen-standalone-docs",
       "summary": "修復資料包循環依賴開機藍屏、支援純引擎獨立參考模式、重整全專案文件並新增技術與PM復盤指南"
-    },
-    {
-      "version": "v2026.11.29-r16+ghibli-only-game-pack-split",
-      "date": "2026-11-29",
-      "revision": 16,
-      "tag": "ghibli-only-game-pack-split",
-      "summary": "僅保留三種吉卜力風格並將任務、NPC、照片建模資料與起點分離為獨立遊戲資料包與工具鏈"
-    },
-    {
-      "version": "v2026.11.29-r15+wenshan-nccu-osm-no-ymrt",
-      "date": "2026-11-29",
-      "revision": 15,
-      "tag": "wenshan-nccu-osm-no-ymrt",
-      "summary": "取消政大環狀線站並依OSM擴充動物園至政大操場北政國中政大實小清溪綠地政大附中街區與地標"
-    },
-    {
-      "version": "v2026.11.29-r14+ipad-pseudofs-responsive-mobile-ui",
-      "date": "2026-11-29",
-      "revision": 14,
-      "tag": "ipad-pseudofs-responsive-mobile-ui",
-      "summary": "改採 iPad 偽全螢幕滿版配置、左側緊貼自適應搖桿與小地圖、放大右側按鈕並最佳化行動對話視窗尺寸與防干涉排版"
-    },
-    {
-      "version": "v2026.11.29-r13+mobile-controls-gps-godmode",
-      "date": "2026-11-29",
-      "revision": 13,
-      "tag": "mobile-controls-gps-godmode",
-      "summary": "放大行動裝置方向搖桿、全螢幕左下角避讓、將小地圖移至搖桿上方，並限定 /iamgod 才顯示真實世界 GPS 座標"
-    },
-    {
-      "version": "v2026.11.29-r12+fix-mobile-viewport-layout",
-      "date": "2026-11-29",
-      "revision": 12,
-      "tag": "fix-mobile-viewport-layout",
-      "summary": "修正行動裝置自動橫向旋轉時 inset 覆寫位移與 visualViewport 安全區對齊問題"
     }
   ]
 };

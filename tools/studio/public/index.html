@@ -29,6 +29,7 @@
           <div class="subtabs">
             <button type="button" class="subtab-btn active" data-pack-tab="general">⚙️ 基本設定與資料包管理</button>
             <button type="button" class="subtab-btn" data-pack-tab="transit">🚆 交通傳送解鎖規則</button>
+            <button type="button" class="subtab-btn" data-pack-tab="catalog">🏠 首頁大廳清單 (packs.json)</button>
           </div>
           <span class="pill" id="p-transit-summary-pill">已設 0 項規則</span>
         </div>
@@ -77,11 +78,20 @@
               </div>
               <label class="field"><span>開場說明文案</span><textarea id="p-cfg-desc" rows="2"></textarea></label>
               <hr />
-              <strong>🧍 主角與出生點設定</strong>
+              <strong>🧍 主角、風格與出生點設定</strong>
               <div class="grid-2" style="margin-top: 6px">
                 <label class="field"><span>預設主角模型 ID</span><select id="p-cfg-model"></select></label>
-                <label class="field"><span>起始生活圈名稱</span><input id="p-cfg-zone" /></label>
+                <label class="field">
+                  <span>預設世界視覺風格 (visualTheme)</span>
+                  <select id="p-cfg-theme">
+                    <option value="shinkai">新海誠晴空動畫 (shinkai)</option>
+                    <option value="ghibli">吉卜力手繪水彩 (ghibli)</option>
+                    <option value="ghibli-4tone">吉卜力四階色塊 (ghibli-4tone)</option>
+                    <option value="ghibli-oil">吉卜力油畫厚塗 (ghibli-oil)</option>
+                  </select>
+                </label>
               </div>
+              <label class="field"><span>起始生活圈名稱</span><input id="p-cfg-zone" /></label>
               <div class="grid-2">
                 <label class="field"><span>GPS 快轉座標（緯度, 經度）</span><input id="p-cfg-gps" placeholder="25.039621, 121.535158" /></label>
                 <div class="actions-bar" style="align-self: end">
@@ -100,6 +110,20 @@
                 <label class="field"><span>主角的家房間 ID</span><input id="p-cfg-home-room" /></label>
                 <label class="field"><span>主角的家名稱／預設樓層</span><div class="grid-2"><input id="p-cfg-home-name" /><input id="p-cfg-home-floor" /></div></label>
               </div>
+              <hr />
+              <strong>🎉 通關慶祝畫面設定（<code>victory</code>）</strong>
+              <div class="grid-2" style="margin-top: 6px">
+                <label class="field">
+                  <span>慶祝畫面類型</span>
+                  <select id="p-cfg-victory-style">
+                    <option value="cheer">主角歡呼通關 (cheer)</option>
+                    <option value="birthday">生日快樂慶祝・含 3D 蛋糕與氣球 (birthday)</option>
+                  </select>
+                </label>
+                <label class="field"><span>頂部徽章文字 (badge)</span><input id="p-cfg-victory-badge" placeholder="例：🎂 生日快樂・全任務圓滿通關" /></label>
+              </div>
+              <label class="field"><span>慶祝主標題 (title)</span><input id="p-cfg-victory-title" placeholder="例：🎂 祝馴馴生日快樂！！" /></label>
+              <label class="field"><span>祝賀說明文案 (message)</span><textarea id="p-cfg-victory-message" rows="2" placeholder="未填寫時使用預設通關文案"></textarea></label>
             </section>
           </div>
         </div>
@@ -140,6 +164,31 @@
               <div id="p-transit-empty" class="subtitle" style="padding: 18px 0">
                 請由左側挑選生活圈或個別捷運／公車站點，設定須完成的前置任務。
               </div>
+            </section>
+          </div>
+        </div>
+
+        <div id="pack-tab-catalog" class="subtab-panel">
+          <div class="layout-2col">
+            <section class="card">
+              <div class="card-head">
+                <strong>🏠 遊戲大廳首頁標題與設定（<code>game-packs/packs.json</code>）</strong>
+                <button id="p-btn-save-catalog" type="button" class="btn btn-primary">💾 儲存首頁清單 + check</button>
+              </div>
+              <label class="field"><span>首頁大廳標題 (landingTitle)</span><input id="p-cat-title" /></label>
+              <label class="field"><span>首頁副標題 (landingSubtitle)</span><textarea id="p-cat-subtitle" rows="2"></textarea></label>
+              <label class="chk-inline" style="margin-top: 4px">
+                <input id="p-cat-standalone" type="checkbox" /> 在首頁同時顯示「純主程式參考模式」卡片
+              </label>
+              <p class="subtitle" style="margin-top: 8px">
+                <code>packs.json</code> 僅管理玩家首頁（Landing Page）要上架哪些資料包與排序；開發／工坊當前編輯包仍由 <code>active-pack.json</code> 控制。
+              </p>
+            </section>
+            <section class="card">
+              <div class="card-head">
+                <strong>📦 資料包上架與排序設定</strong>
+              </div>
+              <div id="p-cat-packs" class="file-list"></div>
             </section>
           </div>
         </div>

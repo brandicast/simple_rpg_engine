@@ -12,9 +12,19 @@ export const PROJECT_ROOT = path.resolve(
 );
 export const GAME_PACKS_DIR = path.join(PROJECT_ROOT, 'game-packs');
 export const ACTIVE_PACK_CONFIG_PATH = path.join(GAME_PACKS_DIR, 'active-pack.json');
+export const PACKS_CATALOG_PATH = path.join(GAME_PACKS_DIR, 'packs.json');
 export const DEFAULT_PACK_ID = 'bread-adventure';
 export const STANDALONE_MODES = new Set(['none', 'standalone', 'default']);
 export const PACK_SLUG_REGEX = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+export const VALID_VISUAL_THEMES = ['shinkai', 'ghibli', 'ghibli-4tone', 'ghibli-oil'];
+
+export const DEFAULT_PACKS_CATALOG = {
+  schemaVersion: 1,
+  landingTitle: '3D 實景探險遊戲大廳',
+  landingSubtitle: '選擇一款遊戲資料包，展開你的吉卜力手繪 3D 冒險旅程',
+  includeStandalone: false,
+  packs: [],
+};
 
 export const DEFAULT_GAME_CONFIG = {
   schemaVersion: 1,
@@ -55,6 +65,13 @@ export const DEFAULT_GAME_CONFIG = {
   transitLocks: {
     zones: {},
     stations: {},
+  },
+  visualTheme: 'shinkai',
+  victory: {
+    style: 'cheer',
+    badge: '',
+    title: '',
+    message: '',
   },
 };
 
@@ -210,6 +227,15 @@ export function normalizeGameConfig(raw = {}, fallbackId = 'custom-world') {
       distance: Number.isFinite(camDist) ? camDist : 13.5,
     },
     transitLocks: normalizeTransitLocks(src.transitLocks),
+    visualTheme: VALID_VISUAL_THEMES.includes(String(src.visualTheme || '').trim())
+      ? String(src.visualTheme).trim()
+      : 'shinkai',
+    victory: {
+      style: src.victory?.style === 'birthday' ? 'birthday' : 'cheer',
+      badge: String(src.victory?.badge || '').trim(),
+      title: String(src.victory?.title || '').trim(),
+      message: String(src.victory?.message || '').trim(),
+    },
   };
 }
 
@@ -456,5 +482,141 @@ export function scaffoldGamePack(packId, opts = {}) {
     writeActivePackId(id);
   }
 
+  if (fs.existsSync(PACKS_CATALOG_PATH)) {
+    const curCatalog = readPacksCatalog();
+    if (!curCatalog.packs.some((p) => p.id === id)) {
+      const nextOrder =
+        curCatalog.packs.reduce((max, p) => Math.max(max, Number(p.order) || 0), 0) + 1;
+      writePacksCatalog({
+        ...curCatalog,
+        packs: [...curCatalog.packs, { id, enabled: true, order: nextOrder }],
+      });
+    }
+  }
+
   return { id, packDir, config: cfg };
+}
+
+function listLocalPackIds() {
+  if (!fs.existsSync(GAME_PACKS_DIR)) return [];
+  return fs
+    .readdirSync(GAME_PACKS_DIR, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && !d.name.startsWith('.') && !d.name.startsWith('_'))
+    .map((d) => d.name)
+    .sort((a, b) => a.localeCompare(b));
+}
+
+export function normalizePacksCatalog(raw, discoveredPackIds = []) {
+  const hasRaw = Boolean(raw && typeof raw === 'object');
+  const src = hasRaw ? raw : {};
+  const entries = [];
+  const seen = new Set();
+
+  if (Array.isArray(src.packs)) {
+    src.packs.forEach((item, idx) => {
+      const rawId = typeof item === 'string' ? item : item?.id;
+      const cleanId = String(rawId || '').trim().toLowerCase();
+      if (!cleanId || !PACK_SLUG_REGEX.test(cleanId) || seen.has(cleanId)) return;
+      seen.add(cleanId);
+      const ord = Number(item?.order);
+      entries.push({
+        id: cleanId,
+        enabled: item?.enabled !== false,
+        order: Number.isFinite(ord) ? Math.round(ord) : idx + 1,
+      });
+    });
+  }
+
+  let nextOrder = entries.reduce((max, e) => Math.max(max, e.order), 0) + 1;
+  for (const dId of discoveredPackIds || []) {
+    const cleanId = String(dId || '').trim().toLowerCase();
+    if (!cleanId || !PACK_SLUG_REGEX.test(cleanId) || seen.has(cleanId)) continue;
+    seen.add(cleanId);
+    entries.push({
+      id: cleanId,
+      enabled: !hasRaw,
+      order: nextOrder++,
+    });
+  }
+
+  entries.sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
+
+  return {
+    schemaVersion: 1,
+    landingTitle:
+      String(src.landingTitle || DEFAULT_PACKS_CATALOG.landingTitle).trim() ||
+      DEFAULT_PACKS_CATALOG.landingTitle,
+    landingSubtitle:
+      String(src.landingSubtitle || DEFAULT_PACKS_CATALOG.landingSubtitle).trim() ||
+      DEFAULT_PACKS_CATALOG.landingSubtitle,
+    includeStandalone: Boolean(src.includeStandalone),
+    packs: entries,
+  };
+}
+
+export function readPacksCatalog() {
+  const discovered = listLocalPackIds();
+  if (!fs.existsSync(PACKS_CATALOG_PATH)) {
+    return normalizePacksCatalog(null, discovered);
+  }
+  try {
+    const parsed = JSON.parse(fs.readFileSync(PACKS_CATALOG_PATH, 'utf8').replace(/^\uFEFF/, ''));
+    return normalizePacksCatalog(parsed, discovered);
+  } catch {
+    return normalizePacksCatalog(null, discovered);
+  }
+}
+
+export function writePacksCatalog(catalog) {
+  const normalized = normalizePacksCatalog(catalog, listLocalPackIds());
+  writeAtomic(PACKS_CATALOG_PATH, `${JSON.stringify(normalized, null, 2)}\n`, 'utf8');
+  return normalized;
+}
+
+export function resolveCatalogPacks({ env = process.env, standalone = false } = {}) {
+  const catalog = readPacksCatalog();
+  const envVal = String(env?.GAME_PACK || '').trim();
+  if (standalone || STANDALONE_MODES.has(envVal.toLowerCase())) {
+    return {
+      forceSinglePack: true,
+      defaultPackId: 'standalone',
+      landing: catalog,
+      packs: [],
+    };
+  }
+
+  if (envVal) {
+    const single = resolveGamePack({ env, allowMissing: true });
+    return {
+      forceSinglePack: true,
+      defaultPackId: single.exists ? single.id : 'standalone',
+      landing: catalog,
+      packs: single.exists ? [single] : [],
+    };
+  }
+
+  const packs = [];
+  for (const item of catalog.packs) {
+    if (!item.enabled) continue;
+    const resolved = resolveGamePack({ pack: item.id, allowMissing: true });
+    if (resolved.exists) {
+      packs.push(resolved);
+    }
+  }
+
+  if (packs.length === 0 && !catalog.includeStandalone) {
+    return {
+      forceSinglePack: true,
+      defaultPackId: 'standalone',
+      landing: catalog,
+      packs: [],
+    };
+  }
+
+  return {
+    forceSinglePack: false,
+    defaultPackId: packs[0]?.id || 'standalone',
+    landing: catalog,
+    packs,
+  };
 }

@@ -8,7 +8,8 @@
 
 ```text
 game-packs/
-├── active-pack.json                 # 指定目前啟用的資料包 ID 或外部路徑
+├── active-pack.json                 # 指定目前編輯／CLI 指令（sync-inbox / check）使用的目標資料包 ID
+├── packs.json                       # 指定遊戲大廳（Landing Page）要上架顯示的資料包清單與排序
 └── <pack-id>/
     ├── game.json                    # 遊戲名稱、存檔命名空間、預設主角、出生座標／室內外樓層、主角的家
     ├── README.md                    # 資料包內容說明
@@ -66,19 +67,24 @@ game-packs/
     "yaw": 0,
     "pitch": 0.4,
     "distance": 13.5
+  },
+  "transitLocks": {
+    "zones": {},
+    "stations": {}
   }
 }
 ```
 
 - **`saveNamespace`**：隔離不同遊戲在瀏覽器 `localStorage` 的存檔、任務進度與室內家具擺設，避免互相覆蓋。
 - **`player.startPosition.roomId`**：設為 `'world'` 表示出生在室外座標 `(x, z)`；若設為某棟建築的 `interior.id`（例如 `'home-interior'`）與 `floor`，新遊戲開始會直接進入該室內指定樓層。
+- **`transitLocks`**：選填之交通傳送前置任務解鎖設定（`zones[zoneId]` 為生活圈主規則，`stations["mrt:<id>"|"bus:<id>"]` 為單站覆寫），未滿足前置任務的目的地於遊戲內傳送選單完全隱藏；可在整合工坊「🎮 遊戲資料包 ➔ 🚆 交通傳送解鎖規則」視覺化編輯。
 
 ---
 
 ## 三、如何切換、建立與打包新遊戲
 
 1. **透過獨立內容製作工坊（推薦）**：
-   - 執行 `npm run tools` 開啟 `http://127.0.0.1:5180`，切換至 **「🎮 遊戲資料包」** 分頁，即可一鍵建立新資料包骨架、切換啟用包，或以 GPS 轉座標視覺化編輯 `game.json`。
+   - 執行 `npm run tools` 開啟 `http://127.0.0.1:5180`，切換至 **「🎮 遊戲資料包」** 分頁，即可一鍵建立新資料包骨架、切換啟用包、編輯 `game.json`、設定交通解鎖規則，或在 **「🏠 首頁大廳清單 (packs.json)」** 子分頁管理首頁上架與排序。
 2. **透過 CLI 指令**：
    ```powershell
    npm run game-pack -- list

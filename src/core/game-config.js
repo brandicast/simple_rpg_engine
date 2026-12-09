@@ -1,11 +1,13 @@
 /**
- * 執行期遊戲資料包設定介面（從無環葉節點 virtual:game-pack-config 讀取目前設定）
+ * 執行期遊戲資料包設定介面（從 pack-runtime.js 讀取當前選擇的資料包設定）
  */
-import { gameConfig, isStandaloneMode } from 'virtual:game-pack-config';
+import { getActivePackMeta } from './pack-runtime.js';
 
-export const IS_STANDALONE_MODE = Boolean(isStandaloneMode);
+const activeMeta = getActivePackMeta();
 
-export const GAME_CONFIG = gameConfig || {
+export const IS_STANDALONE_MODE = Boolean(activeMeta.isStandaloneMode);
+
+export const GAME_CONFIG = activeMeta.gameConfig || {
   id: 'standalone',
   title: 'simple_rpg_engine',
   subtitle: '3D 實景探索引擎・預設參考模型',
@@ -44,6 +46,13 @@ export const GAME_CONFIG = gameConfig || {
     zones: {},
     stations: {},
   },
+  visualTheme: 'shinkai',
+  victory: {
+    style: 'cheer',
+    badge: '',
+    title: '',
+    message: '',
+  },
 };
 
 export function getSaveNamespace() {
@@ -77,4 +86,12 @@ export function getScreenshotPrefix() {
 
 export function getTransitLocksConfig() {
   return GAME_CONFIG.transitLocks || { zones: {}, stations: {} };
+}
+
+export function getDefaultThemeId() {
+  return GAME_CONFIG.visualTheme || 'shinkai';
+}
+
+export function getVictoryConfig() {
+  return GAME_CONFIG.victory || { style: 'cheer', badge: '', title: '', message: '' };
 }

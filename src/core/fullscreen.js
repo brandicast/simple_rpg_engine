@@ -14,7 +14,7 @@ export function isAppleTouchDevice() {
 }
 
 export function usesPseudoFullscreen() {
-  return isAppleTouchDevice();
+  return isAppleTouchDevice() && !isFullscreenSupported();
 }
 
 export function isPseudoFullscreenActive() {
@@ -50,9 +50,20 @@ export function isAutoLandscapeActive() {
 
 export function getStageSize() {
   if (typeof window === 'undefined') return { width: 1280, height: 720, rotated: false };
-  const vv = window.visualViewport;
-  const rawW = Math.max(1, Math.round(vv?.width || window.innerWidth || 1280));
-  const rawH = Math.max(1, Math.round(vv?.height || window.innerHeight || 720));
+  if (!autoLandscapeActive && typeof document !== 'undefined') {
+    const appEl = document.getElementById('app');
+    if (appEl && appEl.clientWidth > 0 && appEl.clientHeight > 0) {
+      return {
+        width: Math.round(appEl.clientWidth),
+        height: Math.round(appEl.clientHeight),
+        rotated: false,
+      };
+    }
+  }
+  const layoutW = document.documentElement?.clientWidth || window.innerWidth || 1280;
+  const layoutH = document.documentElement?.clientHeight || window.innerHeight || 720;
+  const rawW = Math.max(1, Math.round(layoutW));
+  const rawH = Math.max(1, Math.round(layoutH));
   if (autoLandscapeActive) {
     return { width: rawH, height: rawW, rotated: true };
   }
@@ -101,8 +112,13 @@ export function isFullscreenSupported() {
   if (typeof document === 'undefined') return false;
   const el = document.documentElement;
   if (!el) return false;
-  if (document.fullscreenEnabled === false) return false;
-  return Boolean(el.requestFullscreen || el.webkitRequestFullscreen);
+  if (el.requestFullscreen) {
+    return document.fullscreenEnabled !== false;
+  }
+  if (el.webkitRequestFullscreen) {
+    return document.webkitFullscreenEnabled !== false;
+  }
+  return false;
 }
 
 export function isFullscreenActive() {
@@ -209,25 +225,47 @@ export function initMobileViewportSync(onResizeCallback) {
   }
 
   let settleTimerShort = 0;
+  let settleTimerMid = 0;
   let settleTimerLong = 0;
+  let settleRaf = 0;
+  let prevRotated = null;
 
   const sync = () => {
     const vv = window.visualViewport;
-    const rawW = Math.round(vv?.width || window.innerWidth || 0);
-    const rawH = Math.round(vv?.height || window.innerHeight || 0);
-    const offsetX = Math.round(vv?.offsetLeft || 0);
-    const offsetY = Math.round(vv?.offsetTop || 0);
+    const layoutW = Math.round(document.documentElement?.clientWidth || window.innerWidth || 0);
+    const layoutH = Math.round(document.documentElement?.clientHeight || window.innerHeight || 0);
     const isMobile = detectMobileDevice();
     const appleTouch = isAppleTouchDevice();
-    if (appleTouch) {
+    const rotated = isMobile && layoutH > layoutW && layoutW > 0;
+    const rawW =
+      rotated && vv?.width && Math.abs(vv.width - layoutW) <= 4 ? Math.round(vv.width) : layoutW;
+    const rawH =
+      rotated && vv?.height && Math.abs(vv.height - layoutH) <= 4 ? Math.round(vv.height) : layoutH;
+    const useVvOffset =
+      Boolean(vv) && (rotated || (Math.abs((vv.scale || 1) - 1) < 0.05 && Math.abs(vv.width - layoutW) <= 4));
+    const offsetX = useVvOffset ? Math.round(vv.offsetLeft || 0) : 0;
+    const offsetY = useVvOffset ? Math.round(vv.offsetTop || 0) : 0;
+
+    if (usesPseudoFullscreen()) {
       pseudoFullscreenActive = true;
+    } else if (!appleTouch) {
+      pseudoFullscreenActive = false;
     }
-    const rotated = isMobile && rawH > rawW && rawW > 0;
     autoLandscapeActive = rotated;
+
+    if (prevRotated !== null && prevRotated !== rotated && !rotated) {
+      try {
+        window.scrollTo(0, 0);
+      } catch {
+        // 忽略捲動重置異常
+      }
+    }
+    prevRotated = rotated;
 
     if (document.body) {
       document.body.classList.toggle('mobile-auto-landscape', rotated);
       document.body.classList.toggle('mobile-landscape', isMobile);
+      document.body.classList.toggle('device-tablet', getDeviceProfile() === 'tablet');
       document.body.classList.toggle('apple-touch', appleTouch);
       document.body.classList.toggle('pseudo-fullscreen', pseudoFullscreenActive);
       document.body.classList.toggle('app-fullscreen', isFullscreenActive());
@@ -250,31 +288,57 @@ export function initMobileViewportSync(onResizeCallback) {
       window.clearTimeout(settleTimerShort);
       settleTimerShort = 0;
     }
+    if (settleTimerMid) {
+      window.clearTimeout(settleTimerMid);
+      settleTimerMid = 0;
+    }
     if (settleTimerLong) {
       window.clearTimeout(settleTimerLong);
       settleTimerLong = 0;
+    }
+    if (settleRaf && typeof window.cancelAnimationFrame === 'function') {
+      window.cancelAnimationFrame(settleRaf);
+      settleRaf = 0;
     }
   };
 
   const scheduleSettledSync = () => {
     sync();
     clearSettleTimers();
+    if (typeof window.requestAnimationFrame === 'function') {
+      settleRaf = window.requestAnimationFrame(() => {
+        settleRaf = 0;
+        sync();
+      });
+    }
     settleTimerShort = window.setTimeout(sync, 120);
-    settleTimerLong = window.setTimeout(sync, 350);
+    settleTimerMid = window.setTimeout(sync, 350);
+    settleTimerLong = window.setTimeout(sync, 650);
   };
 
   sync();
-  window.addEventListener('resize', sync);
+  window.addEventListener('resize', scheduleSettledSync);
   window.addEventListener('orientationchange', scheduleSettledSync);
+  screen.orientation?.addEventListener?.('change', scheduleSettledSync);
   document.addEventListener('fullscreenchange', scheduleSettledSync);
   document.addEventListener('webkitfullscreenchange', scheduleSettledSync);
   window.visualViewport?.addEventListener('resize', sync);
   window.visualViewport?.addEventListener('scroll', sync);
 
+  let resizeObs = null;
+  if (typeof ResizeObserver !== 'undefined') {
+    resizeObs = new ResizeObserver(() => sync());
+    const appEl = document.getElementById('app');
+    if (appEl) resizeObs.observe(appEl);
+    if (document.documentElement) resizeObs.observe(document.documentElement);
+  }
+
   return () => {
     clearSettleTimers();
-    window.removeEventListener('resize', sync);
+    resizeObs?.disconnect();
+    window.removeEventListener('resize', scheduleSettledSync);
     window.removeEventListener('orientationchange', scheduleSettledSync);
+    screen.orientation?.removeEventListener?.('change', scheduleSettledSync);
     document.removeEventListener('fullscreenchange', scheduleSettledSync);
     document.removeEventListener('webkitfullscreenchange', scheduleSettledSync);
     window.visualViewport?.removeEventListener('resize', sync);

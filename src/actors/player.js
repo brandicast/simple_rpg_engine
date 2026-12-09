@@ -3,12 +3,13 @@
  */
 import * as THREE from 'three';
 import { scene } from '../core/engine.js';
-import { GAME_CONFIG } from '../core/game-config.js';
+import { GAME_CONFIG, getVictoryConfig } from '../core/game-config.js';
+import { isGodModeUri } from '../core/god-mode.js';
 import { state } from '../core/state.js';
 import { keys } from '../core/input.js';
 import { resolveCollision } from '../core/collision.js';
 import { getActiveHeightAt, registerPlayerRoot } from '../core/rooms.js';
-import { CHAR_OUT, OUT, PLAYER_GRAD, PLAYER_OUT } from '../render/kit.js';
+import { CHAR_OUT, OUT, PLAYER_GRAD, PLAYER_OUT, basic, mk, toon } from '../render/kit.js';
 import { DEFAULT_PLAYER_MODEL_ID, getPlayerModel } from './player-models/index.js';
 
 const PLAYER_MODEL_STORAGE_KEY = 'simple_rpg_engine.player_model.v1';
@@ -19,6 +20,72 @@ let currentRig = null;
 let walkPhase = 0;
 let cheerPhase = 0;
 const UNIT_SCALE = new THREE.Vector3(1, 1, 1);
+let birthdayCakeGroup = null;
+const birthdayCakeFlames = [];
+
+function ensureBirthdayCakeGroup() {
+  if (birthdayCakeGroup) return birthdayCakeGroup;
+  const g = new THREE.Group();
+  g.name = 'victory-birthday-cake';
+  g.position.set(0.92, 0, 0.42);
+  g.visible = false;
+
+  const plateMat = toon('#fff2cf');
+  const spongeMat = toon('#ffe2a8');
+  const creamMat = toon('#fff7ec');
+  const icingMat = toon('#ff98b5');
+  const berryMat = toon('#e85370');
+  const candleColors = ['#5ca4ea', '#73c68c', '#ffb627'];
+  const flameOuterMat = basic({ color: '#ffcf33' });
+  const flameInnerMat = basic({ color: '#fff9db' });
+
+  mk(new THREE.CylinderGeometry(0.44, 0.36, 0.05, 18), plateMat, 0, 0.025, 0, { out: 0.012, parent: g });
+  mk(new THREE.CylinderGeometry(0.35, 0.35, 0.24, 18), spongeMat, 0, 0.17, 0, { out: 0.014, parent: g });
+  mk(new THREE.CylinderGeometry(0.365, 0.365, 0.075, 18), icingMat, 0, 0.29, 0, { out: 0.01, parent: g });
+
+  mk(new THREE.CylinderGeometry(0.24, 0.24, 0.20, 18), creamMat, 0, 0.42, 0, { out: 0.012, parent: g });
+  mk(new THREE.CylinderGeometry(0.252, 0.252, 0.06, 18), icingMat, 0, 0.52, 0, { out: 0.01, parent: g });
+
+  const berryGeo = new THREE.SphereGeometry(0.036, 8, 6);
+  for (let i = 0; i < 6; i++) {
+    const ang = (i / 6) * Math.PI * 2;
+    mk(berryGeo, berryMat, Math.cos(ang) * 0.29, 0.335, Math.sin(ang) * 0.29, {
+      out: 0.008,
+      parent: g,
+    });
+  }
+
+  const candleGeo = new THREE.CylinderGeometry(0.022, 0.022, 0.16, 10);
+  const flameGeo = new THREE.SphereGeometry(0.032, 8, 6);
+  const flameCoreGeo = new THREE.SphereGeometry(0.018, 8, 6);
+  const candlePositions = [
+    [-0.08, 0.63, 0.04],
+    [0.0, 0.65, -0.06],
+    [0.09, 0.63, 0.04],
+  ];
+  candlePositions.forEach(([cx, cy, cz], idx) => {
+    mk(candleGeo, toon(candleColors[idx % candleColors.length]), cx, cy, cz, {
+      out: 0.008,
+      parent: g,
+    });
+    const flame = mk(flameGeo, flameOuterMat, cx, cy + 0.115, cz, {
+      cast: false,
+      receive: false,
+      parent: g,
+    });
+    flame.scale.set(0.85, 1.35, 0.85);
+    mk(flameCoreGeo, flameInnerMat, 0, -0.004, 0, {
+      cast: false,
+      receive: false,
+      parent: flame,
+    });
+    birthdayCakeFlames.push(flame);
+  });
+
+  if (root) root.add(g);
+  birthdayCakeGroup = g;
+  return g;
+}
 let playerToonMats = [];
 let lastEnvBrightness = 1;
 let explicitModelPreference = false;
@@ -72,6 +139,7 @@ export function hasExplicitPlayerModelPreference() {
 }
 
 export function initPlayerModelPreference() {
+  const allowLocalOverride = isGodModeUri();
   const urlId = String(readPlayerSearchParam() || '').trim();
   const savedId = String(safeGetStorage()?.getItem(PLAYER_MODEL_STORAGE_KEY) || '').trim();
   const fallbackId = GAME_CONFIG.player?.defaultModelId || DEFAULT_PLAYER_MODEL_ID;
@@ -80,7 +148,7 @@ export function initPlayerModelPreference() {
   if (urlId && getPlayerModel(urlId)) {
     chosenId = urlId;
     explicitModelPreference = true;
-  } else if (savedId && getPlayerModel(savedId)) {
+  } else if (allowLocalOverride && savedId && getPlayerModel(savedId)) {
     chosenId = savedId;
     explicitModelPreference = true;
   } else {
@@ -435,9 +503,25 @@ export function updatePlayer(dt) {
     sItem.mat.opacity = streakOpacity;
   }
 
-  // 全任務通關慶祝：雙手高舉歡呼跳躍動畫（套用至所有主角模型）
+  // 全任務通關慶祝：雙手高舉歡呼跳躍動畫（生日模式額外顯示 3D 蛋糕與蠟燭火光）
   if (state.celebrating) {
     cheerPhase += dt * 7.5;
+    const isBirthday = getVictoryConfig().style === 'birthday';
+    if (isBirthday) {
+      const cake = ensureBirthdayCakeGroup();
+      if (cake.parent !== root && root) root.add(cake);
+      cake.visible = true;
+      cake.position.y = 0.04 + Math.sin(cheerPhase * 0.5) * 0.03;
+      cake.rotation.y = Math.sin(cheerPhase * 0.25) * 0.18;
+      birthdayCakeFlames.forEach((flame, idx) => {
+        const f = 0.88 + Math.sin(cheerPhase * 2.4 + idx * 1.9) * 0.2;
+        flame.scale.set(0.85 * f, 1.35 * f, 0.85 * f);
+        flame.rotation.z = Math.sin(cheerPhase * 1.7 + idx) * 0.15;
+      });
+    } else if (birthdayCakeGroup) {
+      birthdayCakeGroup.visible = false;
+    }
+
     if (currentRig) {
       const { bodyPivot, leftLeg, rightLeg, leftArm, rightArm, tail } = currentRig;
       const hop = Math.abs(Math.sin(cheerPhase));
@@ -465,6 +549,8 @@ export function updatePlayer(dt) {
       }
     }
     return;
+  } else if (birthdayCakeGroup) {
+    birthdayCakeGroup.visible = false;
   }
 
   // 若主角模型有自訂 animate() 則優先呼叫；否則套用預設雙足擺臂動畫

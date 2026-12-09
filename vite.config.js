@@ -1,26 +1,23 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { defineConfig } from 'vite';
 import {
   ACTIVE_PACK_CONFIG_PATH,
+  DEFAULT_GAME_CONFIG,
+  GAME_PACKS_DIR,
+  PACKS_CATALOG_PATH,
   PROJECT_ROOT,
   readGameJson,
-  resolveGamePack,
+  resolveCatalogPacks,
 } from './scripts/lib/game-pack-config.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-const VIRTUAL_IDS = {
-  config: 'virtual:game-pack-config',
-  quests: 'virtual:game-pack-quests',
-  players: 'virtual:game-pack-players',
-  objects: 'virtual:game-pack-objects',
-  npcs: 'virtual:game-pack-npcs',
-};
-const RESOLVED_MAP = new Map(
-  Object.entries(VIRTUAL_IDS).map(([key, id]) => [`\0${id}`, { key, id }])
-);
+const CATALOG_VIRTUAL_ID = 'virtual:game-pack-catalog';
+const META_VIRTUAL_PREFIX = 'virtual:game-pack-meta/';
+const CONTENT_VIRTUAL_PREFIX = 'virtual:game-pack-content/';
+const VIRTUAL_NULL_PREFIX = '\0virtual:game-pack-';
 
 function toPosix(p) {
   return p.split(path.sep).join('/');
@@ -34,17 +31,8 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
-function resolveRuntimePack(mode) {
-  const isStandaloneFlag = mode === 'standalone';
-  return resolveGamePack({
-    env: process.env,
-    standalone: isStandaloneFlag,
-    allowMissing: true,
-  });
-}
-
 function collectQuests(pack) {
-  if (!pack.exists || !pack.questsDir || !fs.existsSync(pack.questsDir)) return [];
+  if (!pack?.exists || !pack.questsDir || !fs.existsSync(pack.questsDir)) return [];
   const reserved = new Set(['index.js', 'registry.js']);
   return fs
     .readdirSync(pack.questsDir)
@@ -55,12 +43,29 @@ function collectQuests(pack) {
         !name.startsWith('.')
     )
     .sort((a, b) => a.localeCompare(b))
-    .map((name) => ({ file: name, specifier: `@game-pack/quests/${name}` }));
+    .map((name) => ({ file: name, specifier: `@game-pack-root/${pack.id}/quests/${name}` }));
+}
+
+function countQuestItems(pack) {
+  if (!pack?.exists || !pack.questsDir || !fs.existsSync(pack.questsDir)) return 0;
+  let total = 0;
+  for (const name of fs.readdirSync(pack.questsDir)) {
+    if (!name.endsWith('.json') || name.startsWith('.')) continue;
+    try {
+      const parsed = JSON.parse(
+        fs.readFileSync(path.join(pack.questsDir, name), 'utf8').replace(/^\uFEFF/, '')
+      );
+      total += Array.isArray(parsed) ? parsed.filter((q) => q?.id).length : parsed?.id ? 1 : 0;
+    } catch {
+      // 忽略異常檔案
+    }
+  }
+  return total;
 }
 
 function collectNpcs(pack) {
   const npcs = [];
-  if (!pack.exists || !pack.npcsDir || !fs.existsSync(pack.npcsDir)) return npcs;
+  if (!pack?.exists || !pack.npcsDir || !fs.existsSync(pack.npcsDir)) return npcs;
   for (const dist of fs
     .readdirSync(pack.npcsDir, { withFileTypes: true })
     .filter((d) => d.isDirectory())
@@ -74,7 +79,7 @@ function collectNpcs(pack) {
         npcs.push({
           district: dist.name,
           id: npc.name,
-          specifier: `@game-pack/npcs/${toPosix(path.join(dist.name, npc.name, 'index.js'))}`,
+          specifier: `@game-pack-root/${pack.id}/npcs/${toPosix(path.join(dist.name, npc.name, 'index.js'))}`,
         });
       }
     }
@@ -82,7 +87,7 @@ function collectNpcs(pack) {
   return npcs;
 }
 
-function collectNamedDirs(dir, packSubdir) {
+function collectNamedDirs(dir, packId, packSubdir) {
   if (!dir || !fs.existsSync(dir)) return [];
   return fs
     .readdirSync(dir, { withFileTypes: true })
@@ -91,123 +96,244 @@ function collectNamedDirs(dir, packSubdir) {
     .filter((d) => fs.existsSync(path.join(dir, d.name, 'index.js')))
     .map((d) => ({
       id: d.name,
-      specifier: `@game-pack/${packSubdir}/${d.name}/index.js`,
+      specifier: `@game-pack-root/${packId}/${packSubdir}/${d.name}/index.js`,
     }));
 }
 
-/**
- * 嚴格拆分為 5 個無環（DAG）虛擬模組，避免 config 與引用 @engine/* 的內容產生循環依賴
- */
-function buildVirtualSource(key, mode) {
-  const pack = resolveRuntimePack(mode);
-  if (key === 'config') {
-    const gameConfig = readGameJson(pack.exists ? pack.rootDir : null, pack.id);
-    const isStandaloneMode = pack.mode === 'standalone' || !pack.exists;
+function buildCatalogSource(mode) {
+  const resolved = resolveCatalogPacks({
+    env: process.env,
+    standalone: mode === 'standalone',
+  });
+
+  const catalogEntries = resolved.packs.map((p) => {
+    const cfg = readGameJson(p.rootDir, p.id);
+    return {
+      id: p.id,
+      title: cfg.title,
+      subtitle: cfg.subtitle,
+      badge: cfg.badge,
+      description: cfg.description,
+      saveNamespace: cfg.saveNamespace,
+      startZone: cfg.player?.startPosition?.zoneName || '大安區・民輝公園',
+      questCount: countQuestItems(p),
+      npcCount: collectNpcs(p).length,
+      objectCount: collectNamedDirs(p.objectsDir, p.id, 'objects').length,
+      isStandalone: false,
+    };
+  });
+
+  if (resolved.landing.includeStandalone && !resolved.forceSinglePack) {
+    catalogEntries.push({
+      id: 'standalone',
+      title: DEFAULT_GAME_CONFIG.title,
+      subtitle: DEFAULT_GAME_CONFIG.subtitle,
+      badge: DEFAULT_GAME_CONFIG.badge,
+      description: DEFAULT_GAME_CONFIG.description,
+      saveNamespace: DEFAULT_GAME_CONFIG.saveNamespace,
+      startZone: DEFAULT_GAME_CONFIG.player.startPosition.zoneName,
+      questCount: 0,
+      npcCount: 0,
+      objectCount: 0,
+      isStandalone: true,
+    });
+  }
+
+  const metaCases = resolved.packs
+    .map(
+      (p) =>
+        `    case ${JSON.stringify(p.id)}: return await import(${JSON.stringify(`${META_VIRTUAL_PREFIX}${p.id}`)});`
+    )
+    .join('\n');
+
+  const contentCases = resolved.packs
+    .map(
+      (p) =>
+        `    case ${JSON.stringify(p.id)}: return await import(${JSON.stringify(`${CONTENT_VIRTUAL_PREFIX}${p.id}`)});`
+    )
+    .join('\n');
+
+  return [
+    `export const landingConfig = ${JSON.stringify(resolved.landing)};`,
+    `export const catalogEntries = ${JSON.stringify(catalogEntries)};`,
+    `export const forceSinglePack = ${JSON.stringify(resolved.forceSinglePack)};`,
+    `export const defaultPackId = ${JSON.stringify(resolved.defaultPackId)};`,
+    `const STANDALONE_META = { gameConfig: ${JSON.stringify(DEFAULT_GAME_CONFIG)}, isStandaloneMode: true };`,
+    `const EMPTY_CONTENT = { quests: [], players: [], objects: [], npcs: [] };`,
+    `export async function loadPackMeta(packId) {`,
+    `  switch (packId) {`,
+    metaCases,
+    `    default: return STANDALONE_META;`,
+    `  }`,
+    `}`,
+    `export async function loadPackContent(packId) {`,
+    `  switch (packId) {`,
+    contentCases,
+    `    default: return EMPTY_CONTENT;`,
+    `  }`,
+    `}`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
+function buildPackMetaSource(packId, mode) {
+  const resolved = resolveCatalogPacks({
+    env: process.env,
+    standalone: mode === 'standalone',
+  });
+  const pack = resolved.packs.find((p) => p.id === packId);
+  if (!pack || !pack.exists) {
     return [
-      `export const gameConfig = ${JSON.stringify(gameConfig)};`,
-      `export const isStandaloneMode = ${JSON.stringify(isStandaloneMode)};`,
+      `export const gameConfig = ${JSON.stringify(DEFAULT_GAME_CONFIG)};`,
+      `export const isStandaloneMode = true;`,
+    ].join('\n');
+  }
+  const gameConfig = readGameJson(pack.rootDir, pack.id);
+  return [
+    `export const gameConfig = ${JSON.stringify(gameConfig)};`,
+    `export const isStandaloneMode = false;`,
+  ].join('\n');
+}
+
+function buildPackContentSource(packId, mode) {
+  const resolved = resolveCatalogPacks({
+    env: process.env,
+    standalone: mode === 'standalone',
+  });
+  const pack = resolved.packs.find((p) => p.id === packId);
+  if (!pack || !pack.exists) {
+    return [
+      `export const quests = [];`,
+      `export const players = [];`,
+      `export const objects = [];`,
+      `export const npcs = [];`,
     ].join('\n');
   }
 
-  if (key === 'quests') {
-    const list = collectQuests(pack);
-    const lines = [];
-    const items = list.map((q, i) => {
-      const v = `qMod_${i}`;
-      lines.push(`import ${v} from ${JSON.stringify(q.specifier)};`);
-      return `{ file: ${JSON.stringify(q.file)}, module: ${v} }`;
-    });
-    lines.push(`export const packQuestEntries = [${items.join(', ')}];`);
-    return lines.join('\n');
-  }
+  const lines = [];
 
-  if (key === 'players') {
-    const list = pack.exists ? collectNamedDirs(pack.playerModelsDir, 'player-models') : [];
-    const lines = [];
-    const items = list.map((p, i) => {
-      const v = `pMod_${i}`;
-      lines.push(`import ${v} from ${JSON.stringify(p.specifier)};`);
-      return `{ id: ${JSON.stringify(p.id)}, def: ${v} }`;
-    });
-    lines.push(`export const packPlayerModelEntries = [${items.join(', ')}];`);
-    return lines.join('\n');
-  }
+  const questList = collectQuests(pack);
+  const questItems = questList.map((q, i) => {
+    const v = `qMod_${i}`;
+    lines.push(`import ${v} from ${JSON.stringify(q.specifier)};`);
+    return `{ file: ${JSON.stringify(q.file)}, module: ${v} }`;
+  });
+  lines.push(`export const quests = [${questItems.join(', ')}];`);
 
-  if (key === 'objects') {
-    const list = pack.exists ? collectNamedDirs(pack.objectsDir, 'objects') : [];
-    const lines = [];
-    const items = list.map((o, i) => {
-      const v = `oMod_${i}`;
-      lines.push(`import ${v} from ${JSON.stringify(o.specifier)};`);
-      return `{ id: ${JSON.stringify(o.id)}, def: ${v} }`;
-    });
-    lines.push(`export const packObjectEntries = [${items.join(', ')}];`);
-    return lines.join('\n');
-  }
+  const playerList = collectNamedDirs(pack.playerModelsDir, pack.id, 'player-models');
+  const playerItems = playerList.map((p, i) => {
+    const v = `pMod_${i}`;
+    lines.push(`import ${v} from ${JSON.stringify(p.specifier)};`);
+    return `{ id: ${JSON.stringify(p.id)}, def: ${v} }`;
+  });
+  lines.push(`export const players = [${playerItems.join(', ')}];`);
 
-  if (key === 'npcs') {
-    const list = collectNpcs(pack);
-    const lines = [];
-    const items = list.map((n, i) => {
-      const v = `nMod_${i}`;
-      lines.push(`import ${v} from ${JSON.stringify(n.specifier)};`);
-      return `{ district: ${JSON.stringify(n.district)}, id: ${JSON.stringify(n.id)}, def: ${v} }`;
-    });
-    lines.push(`export const packNpcEntries = [${items.join(', ')}];`);
-    return lines.join('\n');
-  }
+  const objList = collectNamedDirs(pack.objectsDir, pack.id, 'objects');
+  const objItems = objList.map((o, i) => {
+    const v = `oMod_${i}`;
+    lines.push(`import ${v} from ${JSON.stringify(o.specifier)};`);
+    return `{ id: ${JSON.stringify(o.id)}, def: ${v} }`;
+  });
+  lines.push(`export const objects = [${objItems.join(', ')}];`);
 
-  return '';
+  const npcList = collectNpcs(pack);
+  const npcItems = npcList.map((n, i) => {
+    const v = `nMod_${i}`;
+    lines.push(`import ${v} from ${JSON.stringify(n.specifier)};`);
+    return `{ district: ${JSON.stringify(n.district)}, id: ${JSON.stringify(n.id)}, def: ${v} }`;
+  });
+  lines.push(`export const npcs = [${npcItems.join(', ')}];`);
+
+  return lines.join('\n');
 }
 
 function gamePackPlugin(mode) {
-  const pack = resolveRuntimePack(mode);
-  const reverseVirtual = new Map(Object.entries(VIRTUAL_IDS).map(([k, v]) => [v, `\0${v}`]));
-
   return {
     name: 'simple-rpg-engine-game-pack',
     resolveId(id) {
-      return reverseVirtual.get(id) || null;
+      if (
+        id === CATALOG_VIRTUAL_ID ||
+        id.startsWith(META_VIRTUAL_PREFIX) ||
+        id.startsWith(CONTENT_VIRTUAL_PREFIX)
+      ) {
+        return `\0${id}`;
+      }
+      return null;
     },
     load(id) {
-      const entry = RESOLVED_MAP.get(id);
-      if (!entry) return null;
-      return buildVirtualSource(entry.key, mode);
+      if (id === `\0${CATALOG_VIRTUAL_ID}`) {
+        return buildCatalogSource(mode);
+      }
+      if (id.startsWith(`\0${META_VIRTUAL_PREFIX}`)) {
+        const packId = id.slice(`\0${META_VIRTUAL_PREFIX}`.length);
+        return buildPackMetaSource(packId, mode);
+      }
+      if (id.startsWith(`\0${CONTENT_VIRTUAL_PREFIX}`)) {
+        const packId = id.slice(`\0${CONTENT_VIRTUAL_PREFIX}`.length);
+        return buildPackContentSource(packId, mode);
+      }
+      return null;
     },
     transformIndexHtml(html) {
-      const p = resolveRuntimePack(mode);
-      const cfg = readGameJson(p.exists ? p.rootDir : null, p.id);
-      const fullTitle = escapeHtml(`${cfg.title} — ${cfg.subtitle}`);
-      const shortTitle = escapeHtml(cfg.title);
+      const resolved = resolveCatalogPacks({
+        env: process.env,
+        standalone: mode === 'standalone',
+      });
+      let pageTitle;
+      let appShortTitle;
+      if (resolved.forceSinglePack) {
+        const single = resolved.packs[0];
+        const cfg = readGameJson(single?.exists ? single.rootDir : null, single?.id || 'standalone');
+        pageTitle = `${cfg.title} — ${cfg.subtitle}`;
+        appShortTitle = cfg.title;
+      } else {
+        pageTitle = `${resolved.landing.landingTitle} — ${resolved.landing.landingSubtitle}`;
+        appShortTitle = resolved.landing.landingTitle;
+      }
       return html
-        .replace(/<title>[\s\S]*?<\/title>/, `<title>${fullTitle}</title>`)
+        .replace(/<title>[\s\S]*?<\/title>/, `<title>${escapeHtml(pageTitle)}</title>`)
         .replace(
           /<meta\s+name="apple-mobile-web-app-title"\s+content="[^"]*"\s*\/?>/,
-          `<meta name="apple-mobile-web-app-title" content="${shortTitle}" />`
+          `<meta name="apple-mobile-web-app-title" content="${escapeHtml(appShortTitle)}" />`
         );
     },
     configureServer(server) {
-      const watchTargets = [ACTIVE_PACK_CONFIG_PATH];
-      if (pack.rootDir) watchTargets.push(pack.rootDir);
+      const initial = resolveCatalogPacks({
+        env: process.env,
+        standalone: mode === 'standalone',
+      });
+      const watchTargets = [ACTIVE_PACK_CONFIG_PATH, PACKS_CATALOG_PATH];
+      for (const p of initial.packs) {
+        if (p.rootDir) watchTargets.push(p.rootDir);
+      }
       server.watcher.add(watchTargets);
 
-      const runtimeDirs = [pack.questsDir, pack.npcsDir, pack.objectsDir, pack.playerModelsDir]
-        .filter(Boolean)
-        .map((d) => path.resolve(d));
-      const gameJsonAbs = pack.gameJsonPath ? path.resolve(pack.gameJsonPath) : null;
-
       const isRuntimePackPath = (abs) => {
-        if (abs === ACTIVE_PACK_CONFIG_PATH) return true;
-        if (gameJsonAbs && abs === gameJsonAbs) return true;
-        return runtimeDirs.some((dir) => abs === dir || abs.startsWith(`${dir}${path.sep}`));
+        if (abs === ACTIVE_PACK_CONFIG_PATH || abs === PACKS_CATALOG_PATH) return true;
+        const fresh = resolveCatalogPacks({
+          env: process.env,
+          standalone: mode === 'standalone',
+        });
+        for (const p of fresh.packs) {
+          if (p.gameJsonPath && abs === path.resolve(p.gameJsonPath)) return true;
+          const runtimeDirs = [p.questsDir, p.npcsDir, p.objectsDir, p.playerModelsDir]
+            .filter(Boolean)
+            .map((d) => path.resolve(d));
+          if (runtimeDirs.some((dir) => abs === dir || abs.startsWith(`${dir}${path.sep}`))) {
+            return true;
+          }
+        }
+        return false;
       };
 
       const handleFsEvent = (changedPath) => {
         const abs = path.resolve(changedPath);
         if (isRuntimePackPath(abs)) {
-          for (const resolvedId of RESOLVED_MAP.keys()) {
-            const mod = server.moduleGraph.getModuleById(resolvedId);
-            if (mod) server.moduleGraph.invalidateModule(mod);
+          for (const [id, mod] of server.moduleGraph.idToModuleMap.entries()) {
+            if (id.startsWith(VIRTUAL_NULL_PREFIX)) {
+              server.moduleGraph.invalidateModule(mod);
+            }
           }
           server.ws.send({ type: 'full-reload' });
         }
@@ -233,21 +359,33 @@ function normalizeBase(raw) {
 function godRouteFallbackPlugin(base = './') {
   const basePrefix = base && base !== './' && base !== '/' ? base.replace(/\/+$/, '') : '';
   const manifestPath = `${basePrefix}/manifest.webmanifest`;
+  const swPath = `${basePrefix}/sw.js`;
+  const versionPath = `${basePrefix}/version.json`;
   const rewriteMiddleware = (req, _res, next) => {
     const rawUrl = String(req.url || '');
     const [pathOnly, query] = rawUrl.split('?');
     const cleanPath = pathOnly.replace(/\/+$/, '');
 
     if (cleanPath.endsWith('/iamgod')) {
-      req.url = `${basePrefix}/index.html`;
+      req.url = `${basePrefix}/index.html${query ? `?${query}` : ''}`;
     } else if (cleanPath.includes('/assets/')) {
       const idx = cleanPath.indexOf('/assets/');
       const target = `${basePrefix}${cleanPath.slice(idx)}`;
       if (cleanPath !== target) {
         req.url = target + (query ? `?${query}` : '');
       }
+    } else if (cleanPath.includes('/icons/')) {
+      const idx = cleanPath.indexOf('/icons/');
+      const target = `${basePrefix}${cleanPath.slice(idx)}`;
+      if (cleanPath !== target) {
+        req.url = target + (query ? `?${query}` : '');
+      }
     } else if (cleanPath.endsWith('/manifest.webmanifest') && cleanPath !== manifestPath) {
       req.url = manifestPath;
+    } else if (cleanPath.endsWith('/sw.js') && cleanPath !== swPath) {
+      req.url = swPath;
+    } else if (cleanPath.endsWith('/version.json') && cleanPath !== versionPath) {
+      req.url = `${versionPath}${query ? `?${query}` : ''}`;
     }
     next();
   };
@@ -262,21 +400,85 @@ function godRouteFallbackPlugin(base = './') {
   };
 }
 
+/**
+ * 建置期沿用 src/core/version.js 的單一版號：
+ * 1. 輸出 version.json 供 PWA 啟動／前景切換時比對
+ * 2. 將實際版號注入輸出目錄的 sw.js，讓每次升版自動清理舊快取並觸發更新
+ */
+function pwaVersionPlugin() {
+  let resolvedOutDir = path.join(PROJECT_ROOT, 'dist');
+  return {
+    name: 'pwa-version-manifest',
+    configResolved(config) {
+      resolvedOutDir = path.resolve(config.root || PROJECT_ROOT, config.build?.outDir || 'dist');
+    },
+    async closeBundle() {
+      const versionFile = path.join(PROJECT_ROOT, 'src/core/version.js');
+      const { APP_VERSION } = await import(`${pathToFileURL(versionFile).href}?t=${Date.now()}`);
+      const payload = {
+        version: APP_VERSION.version,
+        shortVersion: APP_VERSION.shortVersion,
+        date: APP_VERSION.date,
+        revision: APP_VERSION.revision,
+        tag: APP_VERSION.tag,
+        summary: APP_VERSION.summary,
+      };
+      fs.mkdirSync(resolvedOutDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(resolvedOutDir, 'version.json'),
+        `${JSON.stringify(payload, null, 2)}\n`,
+        'utf8'
+      );
+
+      const outSwPath = path.join(resolvedOutDir, 'sw.js');
+      if (fs.existsSync(outSwPath)) {
+        const swContent = fs.readFileSync(outSwPath, 'utf8');
+        fs.writeFileSync(
+          outSwPath,
+          swContent.replaceAll('__APP_VERSION__', String(APP_VERSION.version || 'dev')),
+          'utf8'
+        );
+      }
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
-  const pack = resolveRuntimePack(mode);
+  const resolved = resolveCatalogPacks({
+    env: process.env,
+    standalone: mode === 'standalone',
+  });
   const base = normalizeBase(process.env.VITE_BASE);
   const allowDirs = [PROJECT_ROOT];
-  if (pack.rootDir) allowDirs.push(pack.rootDir);
+  if (fs.existsSync(GAME_PACKS_DIR)) allowDirs.push(GAME_PACKS_DIR);
+  for (const p of resolved.packs) {
+    if (p.rootDir && !allowDirs.includes(p.rootDir)) allowDirs.push(p.rootDir);
+  }
+
+  const aliasEntries = [
+    { find: '@engine', replacement: path.resolve(__dirname, 'src') },
+  ];
+  for (const p of resolved.packs) {
+    if (p.rootDir) {
+      aliasEntries.push({
+        find: `@game-pack-root/${p.id}/`,
+        replacement: `${toPosix(p.rootDir)}/`,
+      });
+    }
+  }
+  if (resolved.packs[0]?.rootDir) {
+    aliasEntries.push({
+      find: '@game-pack',
+      replacement: resolved.packs[0].rootDir,
+    });
+  }
 
   return {
     base,
     resolve: {
-      alias: {
-        '@engine': path.resolve(__dirname, 'src'),
-        ...(pack.rootDir ? { '@game-pack': pack.rootDir } : {}),
-      },
+      alias: aliasEntries,
     },
-    plugins: [gamePackPlugin(mode), godRouteFallbackPlugin(base)],
+    plugins: [gamePackPlugin(mode), godRouteFallbackPlugin(base), pwaVersionPlugin()],
     server: {
       host: '0.0.0.0',
       port: 5173,

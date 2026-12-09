@@ -33,17 +33,31 @@ export async function buildPages() {
     const stagedIndex = path.join(STAGE_DIR, 'index.html');
     const stagedAssets = path.join(STAGE_DIR, 'assets');
     const stagedManifest = path.join(STAGE_DIR, 'manifest.webmanifest');
+    const stagedSw = path.join(STAGE_DIR, 'sw.js');
+    const stagedVersion = path.join(STAGE_DIR, 'version.json');
+    const stagedIcons = path.join(STAGE_DIR, 'icons');
 
     if (!fs.existsSync(stagedIndex) || !fs.existsSync(stagedAssets)) {
       throw new Error('Vite standalone 建置輸出不完整（缺少 index.html 或 assets/）');
     }
 
     const targetAssets = path.join(DOCS_DIR, 'assets');
+    const targetIcons = path.join(DOCS_DIR, 'icons');
     fs.rmSync(targetAssets, { recursive: true, force: true });
+    fs.rmSync(targetIcons, { recursive: true, force: true });
 
     fs.copyFileSync(stagedIndex, path.join(DOCS_DIR, 'index.html'));
     if (fs.existsSync(stagedManifest)) {
       fs.copyFileSync(stagedManifest, path.join(DOCS_DIR, 'manifest.webmanifest'));
+    }
+    if (fs.existsSync(stagedSw)) {
+      fs.copyFileSync(stagedSw, path.join(DOCS_DIR, 'sw.js'));
+    }
+    if (fs.existsSync(stagedVersion)) {
+      fs.copyFileSync(stagedVersion, path.join(DOCS_DIR, 'version.json'));
+    }
+    if (fs.existsSync(stagedIcons)) {
+      fs.cpSync(stagedIcons, targetIcons, { recursive: true });
     }
     fs.cpSync(stagedAssets, targetAssets, { recursive: true });
     fs.writeFileSync(path.join(DOCS_DIR, '.nojekyll'), '', 'utf8');
