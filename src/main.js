@@ -83,7 +83,12 @@ import {
   setPlayerModelPreference,
   updatePlayer,
 } from './actors/player.js';
-import { refreshAllNpcTheme, setGlobalNpcStyle, updateIndoorNpcRigs } from './world/npc-kit.js';
+import {
+  preloadNearbyNpcs,
+  refreshAllNpcTheme,
+  setGlobalNpcStyle,
+  updateIndoorNpcRigs,
+} from './world/npc-kit.js';
 import { playerModels, discoverPlayerModels } from './actors/player-models/index.js';
 import {
   closeDialog,
@@ -139,6 +144,7 @@ setGlobalNpcStyle(getEffectiveNpcStyle());
 
 subscribeWorldTheme(({ theme, effectiveNpcStyle, postProcessEnabled }) => {
   applyRenderTheme(theme);
+  mainScene.ensureZoneOutlines?.();
   refreshPlayerTheme();
   refreshAllNpcTheme(theme);
   setGlobalNpcStyle(effectiveNpcStyle);
@@ -307,7 +313,20 @@ function saveNow(force = false) {
   );
 }
 
-async function startNewGame() {
+async function preloadTargetNpcs(x, z, roomId = 'world', setStatus = null, { timeoutMs = 8000 } = {}) {
+  await preloadNearbyNpcs(x, z, {
+    radius: 85,
+    roomId: roomId || 'world',
+    timeoutMs,
+    onProgress: ({ loaded, total }) => {
+      if (total > 0 && typeof setStatus === 'function') {
+        setStatus(`載入角色模型中 (${loaded}/${total})...`);
+      }
+    },
+  });
+}
+
+async function startNewGame(_arg, { setStatus } = {}) {
   if (state.currentRoom !== 'world') {
     exitRoom();
   }
@@ -318,6 +337,7 @@ async function startNewGame() {
   const sx = Number(startPos.x) || 0;
   const sz = Number(startPos.z) || 0;
   const syaw = Number.isFinite(Number(startPos.yaw)) ? Number(startPos.yaw) : Math.PI;
+  setStatus?.('載入場景中...');
   if (typeof mainScene.ensureZonesNear === 'function') {
     await mainScene.ensureZonesNear(sx, sz);
   }
@@ -332,6 +352,7 @@ async function startNewGame() {
     state.player.grounded = true;
     state.currentZone = getActiveZoneAt(sx, sz) || startPos.zoneName || state.currentZone;
   }
+  await preloadTargetNpcs(state.player.x, state.player.z, state.currentRoom, setStatus);
   resetCamera();
   suppressAutoNpcNear(state.player.x, state.player.z);
   state.gameStarted = true;
@@ -340,7 +361,7 @@ async function startNewGame() {
   hud?.showTransition(`歡迎來到${GAME_CONFIG.title}｜${state.currentZone || startPos.zoneName || ''}`);
 }
 
-async function restartGame() {
+async function restartGame(_arg, opts = {}) {
   pendingVictory = false;
   if (victoryTimer) {
     clearTimeout(victoryTimer);
@@ -351,10 +372,10 @@ async function restartGame() {
   victoryOverlay?.hide();
   clearSave();
   resetQuests();
-  await startNewGame();
+  await startNewGame(undefined, opts);
 }
 
-async function continueGame(saved) {
+async function continueGame(saved, { setStatus } = {}) {
   closeDialog();
   if (isGodModeUri() && !hasExplicitPlayerModelPreference() && saved?.player?.modelId) {
     setPlayerModelPreference(saved.player.modelId, { persist: false });
@@ -366,6 +387,7 @@ async function continueGame(saved) {
   const tx = clampedSave.x;
   const tz = clampedSave.z;
 
+  setStatus?.('載入場景中...');
   if (typeof mainScene.ensureZonesNear === 'function') {
     await mainScene.ensureZonesNear(tx, tz);
   }
@@ -386,6 +408,8 @@ async function continueGame(saved) {
     state.player.grounded = true;
     state.currentZone = getActiveZoneAt(tx, tz);
   }
+
+  await preloadTargetNpcs(state.player.x, state.player.z, state.currentRoom, setStatus);
 
   const defaultCam = getDefaultCameraConfig();
   state.camera.override = null;
@@ -542,6 +566,13 @@ registerSystemActions({
 setRoomTransitionHandler((label) => {
   hud.showTransition(label);
   snapFollowCamera();
+  if (state.currentRoom !== 'world') {
+    preloadNearbyNpcs(state.player.x, state.player.z, {
+      radius: 85,
+      roomId: state.currentRoom,
+      timeoutMs: 8000,
+    });
+  }
   if (state.gameStarted) {
     if (state.currentRoom !== 'world') {
       const room = getRoom(state.currentRoom);
@@ -758,8 +789,25 @@ function animate(now) {
   renderActiveScene(getActiveScene());
 }
 
-mainScene.ensureZonesNear?.(state.player.x, state.player.z).finally(() => {
+const initialSave = loadSave();
+const initialStartPos = getStartPosition();
+const rawInitX = initialSave?.player?.x ?? initialStartPos.x;
+const rawInitZ = initialSave?.player?.z ?? initialStartPos.z;
+const clampedInit = clampPointToModeledZones(Number(rawInitX) || 0, Number(rawInitZ) || 0);
+const initRoomId =
+  initialSave?.currentRoom && getRoom(initialSave.currentRoom)
+    ? initialSave.currentRoom
+    : initialStartPos.roomId && getRoom(initialStartPos.roomId)
+      ? initialStartPos.roomId
+      : 'world';
+
+mainScene.ensureZonesNear?.(clampedInit.x, clampedInit.z).finally(() => {
   snapFollowCamera();
   lastTime = performance.now();
   requestAnimationFrame(animate);
+  preloadNearbyNpcs(clampedInit.x, clampedInit.z, {
+    radius: 85,
+    roomId: initRoomId,
+    timeoutMs: 12000,
+  });
 });

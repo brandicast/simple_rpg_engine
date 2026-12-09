@@ -173,12 +173,19 @@ export function createStartOverlay(
       overlay.querySelectorAll('button').forEach((b) => {
         b.disabled = true;
       });
-      if (btn) btn.dataset.prevText = btn.textContent;
-      if (btn && btn.id !== 'btn-restart-game') {
-        btn.textContent = '載入場景中...';
+      const isRestartBtn = btn?.id === 'btn-restart-game';
+      const labelTarget = isRestartBtn ? btn.querySelector('span') : btn;
+      if (labelTarget) {
+        labelTarget.dataset.prevText = labelTarget.textContent;
+        labelTarget.textContent = '載入場景中...';
       }
+      const setStatus = (msg) => {
+        if (labelTarget && typeof msg === 'string' && msg.trim()) {
+          labelTarget.textContent = msg;
+        }
+      };
       try {
-        await handler(arg);
+        await handler(arg, { setStatus });
         hide();
       } catch (err) {
         console.error('[start-overlay] 啟動遊戲失敗：', err);
@@ -186,7 +193,7 @@ export function createStartOverlay(
         overlay.querySelectorAll('button').forEach((b) => {
           b.disabled = false;
         });
-        if (btn?.dataset.prevText) btn.textContent = btn.dataset.prevText;
+        if (labelTarget?.dataset?.prevText) labelTarget.textContent = labelTarget.dataset.prevText;
       }
     }
 

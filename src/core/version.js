@@ -4,13 +4,20 @@
  * 每次修改可執行 `npm run bump-version -- <tag> "<摘要>"` 自動依當日日期遞增修訂次數
  */
 export const APP_VERSION = {
-  "version": "v2026.12.09-r07+pwa-auto-update",
-  "shortVersion": "v2026.12.09-r07",
+  "version": "v2026.12.09-r08+perf-npc-zone-preload",
+  "shortVersion": "v2026.12.09-r08",
   "date": "2026-12-09",
-  "revision": 7,
-  "tag": "pwa-auto-update",
-  "summary": "PWA 沿用 APP_VERSION 單一版號實作自動偵測新版與清快取自動更新",
+  "revision": 8,
+  "tag": "perf-npc-zone-preload",
+  "summary": "重構 NPC 排程佇列與衝刺節流 LRU 回收、分區分幀建置與延遲描邊、首次載入預載設定風格 NPC",
   "history": [
+    {
+      "version": "v2026.12.09-r08+perf-npc-zone-preload",
+      "date": "2026-12-09",
+      "revision": 8,
+      "tag": "perf-npc-zone-preload",
+      "summary": "重構 NPC 排程佇列與衝刺節流 LRU 回收、分區分幀建置與延遲描邊、首次載入預載設定風格 NPC"
+    },
     {
       "version": "v2026.12.09-r07+pwa-auto-update",
       "date": "2026-12-09",
@@ -213,13 +220,6 @@ export const APP_VERSION = {
       "revision": 18,
       "tag": "rename-simple-rpg-engine-gh-pages",
       "summary": "將專案更名為 simple_rpg_engine 並新增 docs/index.html 供 GitHub Pages 展示預設參考模型"
-    },
-    {
-      "version": "v2026.11.29-r17+fix-bluescreen-standalone-docs",
-      "date": "2026-11-29",
-      "revision": 17,
-      "tag": "fix-bluescreen-standalone-docs",
-      "summary": "修復資料包循環依賴開機藍屏、支援純引擎獨立參考模式、重整全專案文件並新增技術與PM復盤指南"
     }
   ]
 };

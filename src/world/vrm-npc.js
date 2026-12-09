@@ -111,6 +111,7 @@ const ACCENT_PALETTE = ['#d85848', '#4482c4', '#e0a938', '#4aa382'];
 const bufferPromiseCache = new Map();
 const sharedTextureCache = new Map();
 const recolorTexCache = new Map();
+const recolorLumaCache = new Map();
 const sharedTextureSet = new Set();
 const vrmMatBaseMap = new WeakMap();
 
@@ -340,12 +341,12 @@ function createRecoloredTexture(baseTex, targetHex, { variantKey, matName, slotN
   const imgH = img.height || img.naturalHeight || 0;
   if (!imgW || !imgH) return baseTex;
 
-  const cacheKey = `${variantKey}|${matName}|${slotName}|${targetHex}|${isShade ? 1 : 0}|${COMPACT_DEVICE ? 256 : 512}`;
+  const maxSize = isShade ? 256 : COMPACT_DEVICE ? 256 : 512;
+  const cacheKey = `${variantKey}|${matName}|${slotName}|${targetHex}|${isShade ? 1 : 0}|${maxSize}`;
   if (recolorTexCache.has(cacheKey)) {
     return recolorTexCache.get(cacheKey);
   }
 
-  const maxSize = COMPACT_DEVICE ? 256 : 512;
   const scale = Math.min(1, maxSize / Math.max(imgW, imgH));
   const w = Math.max(1, Math.round(imgW * scale));
   const h = Math.max(1, Math.round(imgH * scale));
@@ -365,15 +366,20 @@ function createRecoloredTexture(baseTex, targetHex, { variantKey, matName, slotN
   }
 
   const data = imgData.data;
-  let sumLuma = 0;
-  let opaqueCount = 0;
-  for (let i = 0; i < data.length; i += 4) {
-    if (data[i + 3] > 24) {
-      sumLuma += (0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]) / 255;
-      opaqueCount++;
+  const lumaKey = `${variantKey}|${matName}|${slotName}|${maxSize}`;
+  let avgLuma = recolorLumaCache.get(lumaKey);
+  if (avgLuma === undefined) {
+    let sumLuma = 0;
+    let opaqueCount = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3] > 24) {
+        sumLuma += (0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]) / 255;
+        opaqueCount++;
+      }
     }
+    avgLuma = opaqueCount > 0 ? Math.max(0.16, Math.min(0.85, sumLuma / opaqueCount)) : 0.5;
+    recolorLumaCache.set(lumaKey, avgLuma);
   }
-  const avgLuma = opaqueCount > 0 ? Math.max(0.16, Math.min(0.85, sumLuma / opaqueCount)) : 0.5;
 
   tmpColor.set(targetHex);
   tmpColor.getRGB(tmpRgb, THREE.SRGBColorSpace);
@@ -824,13 +830,23 @@ function fetchVrmBuffer(url) {
     const timer = setTimeout(() => controller.abort(), 15000);
     try {
       const res = await fetch(url, { signal: controller.signal });
-      if (!res.ok) return null;
+      if (!res.ok) {
+        bufferPromiseCache.delete(url);
+        return null;
+      }
       const buf = await res.arrayBuffer();
-      if (!buf || buf.byteLength < 20) return null;
+      if (!buf || buf.byteLength < 20) {
+        bufferPromiseCache.delete(url);
+        return null;
+      }
       const magic = new DataView(buf).getUint32(0, true);
-      if (magic !== 0x46546c67) return null;
+      if (magic !== 0x46546c67) {
+        bufferPromiseCache.delete(url);
+        return null;
+      }
       return buf;
     } catch {
+      bufferPromiseCache.delete(url);
       return null;
     } finally {
       clearTimeout(timer);
@@ -838,6 +854,15 @@ function fetchVrmBuffer(url) {
   })();
   bufferPromiseCache.set(url, promise);
   return promise;
+}
+
+/**
+ * 背景僅預先下載 VRM 檔案至記憶體快取，不執行主執行緒解析與貼圖重繪
+ */
+export function prefetchVrmAsset(spec) {
+  if (!isVrmEligibleSpec(spec)) return Promise.resolve(null);
+  const variant = selectVrmVariant(spec);
+  return fetchVrmBuffer(variant.url);
 }
 
 function collectVrmMaterials(vrm) {
@@ -976,10 +1001,11 @@ export async function loadVrmNpcRig(spec, theme = getActiveTheme()) {
   if (!vrm || !vrm.scene) return null;
 
   try {
-    if (vrm.meta?.metaVersion === '0' && typeof VRMUtils?.rotateVRM0 === 'function') {
+    const isVrm0 = vrm.meta?.metaVersion === '0';
+    if (isVrm0 && typeof VRMUtils?.rotateVRM0 === 'function') {
       VRMUtils.rotateVRM0(vrm);
     }
-    if (typeof VRMUtils?.removeUnnecessaryVertices === 'function') {
+    if (isVrm0 && typeof VRMUtils?.removeUnnecessaryVertices === 'function') {
       VRMUtils.removeUnnecessaryVertices(vrm.scene);
     }
     if (typeof VRMUtils?.combineSkeletons === 'function') {

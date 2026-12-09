@@ -20,6 +20,7 @@ import {
   taiwanRegionAt,
 } from './data/taiwan-outline.js';
 import {
+  ensureLoadedZoneOutlines,
   ensureZonesNear,
   getActiveZoneData,
   getLoadedZoneIds,
@@ -352,19 +353,19 @@ export function updateStreaming(x, z) {
   if (!missingStandingZone && Math.hypot(x - lastStreamCheckX, z - lastStreamCheckZ) < 20) return;
   lastStreamCheckX = x;
   lastStreamCheckZ = z;
-  ensureZonesNear(x, z);
+  ensureZonesNear(x, z, { frameBudgetMs: 6 });
 }
 
 export async function ensureLocationReady(x, z) {
   lastStreamCheckX = x;
   lastStreamCheckZ = z;
-  return ensureZonesNear(x, z);
+  return ensureZonesNear(x, z, { frameBudgetMs: 10 });
 }
 
 export async function loadZoneForTeleport(zoneId) {
   const meta = getZoneMeta(zoneId);
   if (!meta) return null;
-  await loadZoneById(zoneId, { anchorPos: meta.spawn });
+  await loadZoneById(zoneId, { anchorPos: meta.spawn, frameBudgetMs: 10 });
   return meta;
 }
 
@@ -398,6 +399,7 @@ export const mainScene = {
   setNightFactor: setStreetLightsNightFactor,
   setGridVisible,
   ensureZonesNear: ensureLocationReady,
+  ensureZoneOutlines: ensureLoadedZoneOutlines,
   updateStreaming,
   loadZoneForTeleport,
   getLoadedZoneIds,

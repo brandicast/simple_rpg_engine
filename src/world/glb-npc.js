@@ -177,21 +177,34 @@ function fetchAndParseGlbTemplate(url) {
     const timer = setTimeout(() => controller.abort(), 15000);
     try {
       const res = await fetch(url, { signal: controller.signal });
-      if (!res.ok) return null;
+      if (!res.ok) {
+        templateCache.delete(url);
+        return null;
+      }
       const buf = await res.arrayBuffer();
-      if (!buf || buf.byteLength < 20) return null;
+      if (!buf || buf.byteLength < 20) {
+        templateCache.delete(url);
+        return null;
+      }
       const magic = new DataView(buf).getUint32(0, true);
-      if (magic !== 0x46546c67) return null;
+      if (magic !== 0x46546c67) {
+        templateCache.delete(url);
+        return null;
+      }
 
       const loader = new GLTFLoader();
       const gltf = await loader.parseAsync(buf, url);
-      if (!gltf?.scene) return null;
+      if (!gltf?.scene) {
+        templateCache.delete(url);
+        return null;
+      }
       registerTexturesFromRoot(gltf.scene);
       return {
         scene: gltf.scene,
         animations: gltf.animations || [],
       };
     } catch {
+      templateCache.delete(url);
       return null;
     } finally {
       clearTimeout(timer);
@@ -377,22 +390,22 @@ function groundAndCenterScene(wrapper, modelRoot) {
   }
 }
 
+function selectAnimalVariant(spec) {
+  const arch = String(spec?.archetype || '').toLowerCase();
+  const name = String(spec?.name || '');
+  const combined = `${name} ${String(spec?.description || '')}`;
+
+  if (arch === 'panda') return ANIMAL_VARIANTS.panda;
+  if (arch === 'cat') return ANIMAL_VARIANTS.cat;
+  if (/臘腸|dachshund/i.test(combined)) return ANIMAL_VARIANTS.dachshund;
+  if (/小狗|幼犬|puppy/i.test(combined)) return ANIMAL_VARIANTS.puppy;
+  return ANIMAL_VARIANTS.dog;
+}
+
 export async function loadGlbAnimalRig(spec) {
   if (!isGlbAnimalSpec(spec)) return null;
-  const arch = String(spec.archetype || '').toLowerCase();
   const name = String(spec.name || '');
-  const combined = `${name} ${String(spec.description || '')}`;
-
-  let variant = ANIMAL_VARIANTS.dog;
-  if (arch === 'panda') {
-    variant = ANIMAL_VARIANTS.panda;
-  } else if (arch === 'cat') {
-    variant = ANIMAL_VARIANTS.cat;
-  } else if (/臘腸|dachshund/i.test(combined)) {
-    variant = ANIMAL_VARIANTS.dachshund;
-  } else if (/小狗|幼犬|puppy/i.test(combined)) {
-    variant = ANIMAL_VARIANTS.puppy;
-  }
+  const variant = selectAnimalVariant(spec);
 
   const tpl = await fetchAndParseGlbTemplate(variant.url);
   if (!tpl) return null;
@@ -454,21 +467,38 @@ export function updateGlbAnimalRig(
   void dt;
 }
 
-export async function loadGlbElderRig(spec) {
-  if (!isGlbElderSpec(spec)) return null;
+function selectElderVariant(spec) {
   const name = String(spec?.name || '');
   const combined = `${name} ${String(spec?.description || '')}`;
   const gender = String(spec?.gender || '').toLowerCase();
   const isFemale = gender === 'female' || gender.includes('女') || /奶奶|阿嬤|阿婆|老太太|老婦人/.test(combined);
   const accStr = Array.isArray(spec?.accessories) ? spec.accessories.join(' ').toLowerCase() : '';
 
-  let variant = ELDER_VARIANTS.retired_man;
   if (isFemale) {
-    variant =
-      accStr.includes('glasses') || /奶奶|阿嬤/.test(combined)
-        ? ELDER_VARIANTS.grandmother_glasses
-        : ELDER_VARIANTS.older_woman_dress;
+    return accStr.includes('glasses') || /奶奶|阿嬤/.test(combined)
+      ? ELDER_VARIANTS.grandmother_glasses
+      : ELDER_VARIANTS.older_woman_dress;
   }
+  return ELDER_VARIANTS.retired_man;
+}
+
+/**
+ * 預熱 GLB 動物／長輩樣板快取（僅下載與快取樣板，不立即複製實例）
+ */
+export function prefetchGlbAsset(spec) {
+  if (isGlbAnimalSpec(spec)) {
+    return fetchAndParseGlbTemplate(selectAnimalVariant(spec).url);
+  }
+  if (isGlbElderSpec(spec)) {
+    return fetchAndParseGlbTemplate(selectElderVariant(spec).url);
+  }
+  return Promise.resolve(null);
+}
+
+export async function loadGlbElderRig(spec) {
+  if (!isGlbElderSpec(spec)) return null;
+  const name = String(spec?.name || '');
+  const variant = selectElderVariant(spec);
 
   const tpl = await fetchAndParseGlbTemplate(variant.url);
   if (!tpl) return null;

@@ -3,7 +3,7 @@
  * 支援原版積木（blocky）與方案 A 繪本圓潤版（storybook）即時切換，以及主題化名牌與多輪對話引擎
  */
 import * as THREE from 'three';
-import { camera, renderer, scene } from '../core/engine.js';
+import { camera, isCompactPerformanceDevice, renderer, scene } from '../core/engine.js';
 import { state } from '../core/state.js';
 import { circC, getActiveCollisionWorld } from '../core/collision.js';
 import {
@@ -30,6 +30,7 @@ import {
   disposeVrmNpcRig,
   isVrmEligibleSpec,
   loadVrmNpcRig,
+  prefetchVrmAsset,
   syncVrmTheme,
   updateVrmNpcRig,
 } from './vrm-npc.js';
@@ -45,6 +46,7 @@ import {
   isGlbElderSpec,
   loadGlbAnimalRig,
   loadGlbElderRig,
+  prefetchGlbAsset,
   updateGlbAnimalRig,
   updateGlbElderRig,
 } from './glb-npc.js';
@@ -1564,8 +1566,174 @@ function isHighDetailNpcEligible(spec) {
   return isGlbAnimalSpec(spec) || isGlbElderSpec(spec) || isVrmEligibleSpec(spec);
 }
 
-function maybeLoadVrmForInstance(inst) {
-  if (!inst.vrmPending || inst.vrmLoading) return;
+const COMPACT_DEVICE = isCompactPerformanceDevice();
+const MAX_CONCURRENT_HIGH_DETAIL_LOADS = COMPACT_DEVICE ? 1 : 2;
+const MAX_RESIDENT_HIGH_DETAIL_NPCS = COMPACT_DEVICE ? 10 : 16;
+const HIGH_DETAIL_LOAD_RADIUS = 85;
+const HIGH_DETAIL_SPRINT_RADIUS = 35;
+const HIGH_DETAIL_EVICT_RADIUS = 150;
+const HIGH_DETAIL_LOAD_TIMEOUT_MS = 12000;
+
+const highDetailQueue = new Map(); // inst -> { priority, anchorX, anchorZ, waiters: Set<Function> }
+let inflightHighDetailCount = 0;
+let pumpScheduled = false;
+let lastEvictSweepAt = 0;
+
+function estimateNpcMetrics(spec) {
+  const type = String(spec?.archetype || 'human').toLowerCase();
+  if (type === 'panda') return { tagY: 1.45, collisionRadius: 0.68 };
+  if (type === 'cat' || type === 'dog') return { tagY: 1.38, collisionRadius: 0.48 };
+  if (type === 'cow' || type === 'horse') return { tagY: 1.56, collisionRadius: 0.72 };
+  if (type === 'pig') return { tagY: 1.24, collisionRadius: 0.56 };
+  if (type === 'robot' || type === 'plush') return { tagY: 1.85, collisionRadius: 0.48 };
+  if (type === 'cyclist' || hasAccessory(spec?.accessories, 'bicycle', 'bike', '腳踏車', '單車')) {
+    return { tagY: 2.24, collisionRadius: 0.68 };
+  }
+  return { tagY: 1.92, collisionRadius: 0.48 };
+}
+
+function prefetchHighDetailAsset(spec) {
+  if (isGlbAnimalSpec(spec) || isGlbElderSpec(spec)) {
+    return prefetchGlbAsset(spec);
+  }
+  if (isVrmEligibleSpec(spec)) {
+    return prefetchVrmAsset(spec);
+  }
+  return Promise.resolve(null);
+}
+
+function yieldOneFrame() {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      resolve();
+    };
+    const timer = setTimeout(finish, 32);
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => {
+        clearTimeout(timer);
+        finish();
+      });
+    }
+  });
+}
+
+function resolveWaiters(waiters, result) {
+  if (!waiters) return;
+  for (const fn of waiters) {
+    try {
+      fn(result);
+    } catch {
+      // 忽略回呼異常
+    }
+  }
+  waiters.clear();
+}
+
+function cancelQueuedHighDetailLoad(inst) {
+  const entry = highDetailQueue.get(inst);
+  if (!entry) return;
+  highDetailQueue.delete(inst);
+  resolveWaiters(entry.waiters, false);
+}
+
+function mountFallbackProceduralBody(inst) {
+  if (!inst || !activeNpcInstances.has(inst)) return;
+  if (inst.currentStyle !== 'vrm' || inst.vrmRig || inst.glbRig || inst.fallbackBuilt) return;
+  inst.rigParts = buildBodyByStyle('storybook', inst.spec, inst.bodyPivot);
+  inst.fallbackBuilt = true;
+  inst.vrmPending = false;
+  inst.tagBaseY = inst.rigParts.tagY * inst.sy + 0.16;
+  inst.revealProgress = 1;
+  inst.bodyPivot.scale.set(inst.sx, inst.sy, inst.sz);
+  inst.bodyPivot.visible = true;
+  inst.tagPlane.visible = true;
+}
+
+function isProtectedHighDetailNpc(inst, px = state.player.x, pz = state.player.z) {
+  const dlgSrc = state.dialog?.sourceObjectId;
+  if (dlgSrc && inst.ownerId && dlgSrc === inst.ownerId) return true;
+  if (inst.roomId !== 'world' && inst.roomId === state.currentRoom) return true;
+  if (inst.roomId === 'world') {
+    const dist = Math.hypot(px - inst.root.position.x, pz - inst.root.position.z);
+    if (dist <= HIGH_DETAIL_SPRINT_RADIUS) return true;
+  }
+  return false;
+}
+
+function unloadHighDetailRig(inst) {
+  if (!inst) return;
+  cancelQueuedHighDetailLoad(inst);
+  inst.vrmLoadToken++;
+  inst.vrmLoading = false;
+  inst.vrmLoadPromise = null;
+  if (inst.vrmRig) {
+    disposeVrmNpcRig(inst.vrmRig);
+    inst.vrmRig = null;
+  }
+  if (inst.glbRig) {
+    disposeGlbRig(inst.glbRig);
+    inst.glbRig = null;
+  }
+  inst.bodyPivot.clear();
+  inst.rigParts = null;
+  inst.fallbackBuilt = false;
+  inst.revealProgress = 1;
+  if (inst.currentStyle === 'vrm' && isHighDetailNpcEligible(inst.spec)) {
+    inst.bodyPivot.visible = false;
+    inst.tagPlane.visible = false;
+    inst.vrmPending = true;
+  }
+}
+
+function evictFarHighDetailNpcs({ force = false } = {}) {
+  const now = performance.now();
+  if (!force && now - lastEvictSweepAt < 1000) return;
+  lastEvictSweepAt = now;
+
+  const px = state.player.x;
+  const pz = state.player.z;
+  const residents = [];
+
+  for (const inst of activeNpcInstances) {
+    if (!inst.vrmRig && !inst.glbRig) continue;
+    const dist =
+      inst.roomId === 'world'
+        ? Math.hypot(px - inst.root.position.x, pz - inst.root.position.z)
+        : inst.roomId === state.currentRoom
+          ? 0
+          : HIGH_DETAIL_EVICT_RADIUS + 50;
+    const locked = isProtectedHighDetailNpc(inst, px, pz);
+    if (!locked && inst.roomId === 'world' && dist > HIGH_DETAIL_EVICT_RADIUS) {
+      unloadHighDetailRig(inst);
+      continue;
+    }
+    residents.push({ inst, dist, locked });
+  }
+
+  if (residents.length <= MAX_RESIDENT_HIGH_DETAIL_NPCS) return;
+
+  const evictable = residents
+    .filter((r) => !r.locked)
+    .sort((a, b) => {
+      if (Math.abs(b.dist - a.dist) > 2) return b.dist - a.dist;
+      return (a.inst.lastUsedAt || 0) - (b.inst.lastUsedAt || 0);
+    });
+
+  let excess = residents.length - MAX_RESIDENT_HIGH_DETAIL_NPCS;
+  for (const item of evictable) {
+    if (excess <= 0) break;
+    unloadHighDetailRig(item.inst);
+    excess--;
+  }
+}
+
+function loadHighDetailForInstance(inst) {
+  if (!inst || !activeNpcInstances.has(inst) || !inst.vrmPending || inst.vrmLoading) {
+    return Promise.resolve(false);
+  }
   inst.vrmLoading = true;
   const token = ++inst.vrmLoadToken;
 
@@ -1575,19 +1743,34 @@ function maybeLoadVrmForInstance(inst) {
       ? loadGlbElderRig(inst.spec)
       : loadVrmNpcRig(inst.spec, getActiveTheme());
 
-  loaderPromise
-    .then((loadedRig) => {
+  let timeoutId = 0;
+  const timeoutPromise = new Promise((resolve) => {
+    timeoutId = setTimeout(() => resolve('__timeout__'), HIGH_DETAIL_LOAD_TIMEOUT_MS);
+  });
+
+  const task = Promise.race([loaderPromise, timeoutPromise])
+    .then((result) => {
+      if (timeoutId) clearTimeout(timeoutId);
+      const timedOut = result === '__timeout__';
+      const loadedRig = timedOut ? null : result;
       inst.vrmLoading = false;
-      if (!activeNpcInstances.has(inst) || inst.vrmLoadToken !== token) {
+      inst.vrmLoadPromise = null;
+
+      if (!activeNpcInstances.has(inst) || inst.vrmLoadToken !== token || inst.currentStyle !== 'vrm') {
         if (loadedRig?.kind === 'animal' || loadedRig?.kind === 'elder') {
           disposeGlbRig(loadedRig);
-        } else {
+        } else if (loadedRig) {
           disposeVrmNpcRig(loadedRig);
         }
-        return;
+        return false;
       }
+
+      if (!loadedRig) {
+        mountFallbackProceduralBody(inst);
+        return false;
+      }
+
       inst.vrmPending = false;
-      if (!loadedRig) return;
       if (Array.isArray(inst.rigParts?.smokePuffs)) {
         for (const p of inst.rigParts.smokePuffs) {
           p.mat?.dispose?.();
@@ -1595,17 +1778,215 @@ function maybeLoadVrmForInstance(inst) {
       }
       inst.bodyPivot.clear();
       inst.bodyPivot.add(loadedRig.scene);
+      inst.rigParts = null;
+      inst.fallbackBuilt = false;
       if (loadedRig.kind === 'animal' || loadedRig.kind === 'elder') {
         inst.glbRig = loadedRig;
       } else {
         inst.vrmRig = loadedRig;
       }
       inst.tagBaseY = loadedRig.tagY * inst.sy + 0.16;
+      inst.lastUsedAt = performance.now();
+      inst.bodyPivot.visible = true;
+      inst.tagPlane.visible = true;
+
+      if (state.gameStarted) {
+        inst.revealProgress = 0;
+        inst.bodyPivot.scale.set(inst.sx * 0.86, inst.sy * 0.86, inst.sz * 0.86);
+      } else {
+        inst.revealProgress = 1;
+        inst.bodyPivot.scale.set(inst.sx, inst.sy, inst.sz);
+      }
+      return true;
     })
     .catch(() => {
+      if (timeoutId) clearTimeout(timeoutId);
       inst.vrmLoading = false;
-      inst.vrmPending = false;
+      inst.vrmLoadPromise = null;
+      if (activeNpcInstances.has(inst) && inst.vrmLoadToken === token && inst.currentStyle === 'vrm') {
+        mountFallbackProceduralBody(inst);
+      }
+      return false;
     });
+
+  inst.vrmLoadPromise = task;
+  return task;
+}
+
+function schedulePumpHighDetailQueue() {
+  if (pumpScheduled || highDetailQueue.size === 0) return;
+  pumpScheduled = true;
+  queueMicrotask(() => {
+    pumpScheduled = false;
+    pumpHighDetailQueue();
+  });
+}
+
+function pumpHighDetailQueue() {
+  while (inflightHighDetailCount < MAX_CONCURRENT_HIGH_DETAIL_LOADS && highDetailQueue.size > 0) {
+    const candidates = [];
+    for (const [inst, entry] of highDetailQueue.entries()) {
+      if (
+        !activeNpcInstances.has(inst) ||
+        !inst.vrmPending ||
+        inst.vrmLoading ||
+        inst.currentStyle !== 'vrm'
+      ) {
+        highDetailQueue.delete(inst);
+        resolveWaiters(entry.waiters, false);
+        continue;
+      }
+      const ax = entry.anchorX ?? state.player.x;
+      const az = entry.anchorZ ?? state.player.z;
+      const dist =
+        inst.roomId === 'world'
+          ? Math.hypot(ax - inst.root.position.x, az - inst.root.position.z)
+          : 0;
+      candidates.push({ inst, entry, dist });
+    }
+
+    if (candidates.length === 0) break;
+
+    candidates.sort((a, b) => {
+      if (b.entry.priority !== a.entry.priority) return b.entry.priority - a.entry.priority;
+      return a.dist - b.dist;
+    });
+
+    const picked = candidates[0];
+    const { inst, entry, dist } = picked;
+
+    if (entry.priority === 0 && inst.roomId === 'world') {
+      if (dist > HIGH_DETAIL_LOAD_RADIUS + 18) {
+        highDetailQueue.delete(inst);
+        resolveWaiters(entry.waiters, false);
+        continue;
+      }
+      if (state.player.sprinting && dist > HIGH_DETAIL_SPRINT_RADIUS) {
+        highDetailQueue.delete(inst);
+        if (!inst.vrmPrefetched) {
+          inst.vrmPrefetched = true;
+          prefetchHighDetailAsset(inst.spec);
+        }
+        resolveWaiters(entry.waiters, false);
+        continue;
+      }
+    }
+
+    highDetailQueue.delete(inst);
+    inflightHighDetailCount++;
+    loadHighDetailForInstance(inst)
+      .then((ok) => {
+        resolveWaiters(entry.waiters, ok);
+      })
+      .catch(() => {
+        resolveWaiters(entry.waiters, false);
+      })
+      .finally(async () => {
+        inflightHighDetailCount = Math.max(0, inflightHighDetailCount - 1);
+        evictFarHighDetailNpcs({ force: true });
+        await yieldOneFrame();
+        schedulePumpHighDetailQueue();
+      });
+  }
+}
+
+function enqueueHighDetailNpc(inst, { priority = 0, anchorX = null, anchorZ = null } = {}) {
+  if (!inst || !activeNpcInstances.has(inst) || inst.currentStyle !== 'vrm') {
+    return Promise.resolve(false);
+  }
+  if (inst.vrmLoading && inst.vrmLoadPromise) {
+    return inst.vrmLoadPromise;
+  }
+  if (!inst.vrmPending) {
+    return Promise.resolve(Boolean(inst.vrmRig || inst.glbRig));
+  }
+
+  return new Promise((resolve) => {
+    let entry = highDetailQueue.get(inst);
+    if (!entry) {
+      entry = {
+        priority,
+        anchorX,
+        anchorZ,
+        waiters: new Set(),
+      };
+      highDetailQueue.set(inst, entry);
+    } else {
+      if (priority > entry.priority) entry.priority = priority;
+      if (anchorX !== null) entry.anchorX = anchorX;
+      if (anchorZ !== null) entry.anchorZ = anchorZ;
+    }
+    entry.waiters.add(resolve);
+    schedulePumpHighDetailQueue();
+  });
+}
+
+/**
+ * 預載指定座標／空間半徑內的高精細（VRM / GLB）NPC：
+ * - 依距離由近到遠以高優先權排入載入佇列
+ * - 內建 timeoutMs 上限，若逾時或離線則安全退回程式化造型，絕不卡死載入畫面
+ */
+export async function preloadNearbyNpcs(
+  x,
+  z,
+  { radius = HIGH_DETAIL_LOAD_RADIUS, roomId = 'world', timeoutMs = 8000, onProgress } = {}
+) {
+  const candidates = [];
+  for (const inst of activeNpcInstances) {
+    if (inst.currentStyle !== 'vrm' || !isHighDetailNpcEligible(inst.spec)) continue;
+    if (inst.roomId !== roomId) continue;
+    if (!inst.vrmPending && !inst.vrmLoading) continue;
+    const dist =
+      roomId === 'world' ? Math.hypot(x - inst.root.position.x, z - inst.root.position.z) : 0;
+    if (roomId === 'world' && dist > radius) continue;
+    candidates.push({ inst, dist });
+  }
+
+  candidates.sort((a, b) => a.dist - b.dist);
+  const total = candidates.length;
+  if (total === 0) {
+    onProgress?.({ loaded: 0, total: 0 });
+    return { total: 0, loaded: 0, timedOut: false };
+  }
+
+  let loaded = 0;
+  let timedOut = false;
+  onProgress?.({ loaded: 0, total });
+
+  const tasks = candidates.map(({ inst }) =>
+    enqueueHighDetailNpc(inst, { priority: 1000, anchorX: x, anchorZ: z }).then(() => {
+      loaded++;
+      if (!timedOut) {
+        onProgress?.({ loaded, total });
+      }
+    })
+  );
+
+  let timerId = 0;
+  const timeoutPromise = new Promise((resolve) => {
+    timerId = setTimeout(() => resolve('timeout'), Math.max(500, Number(timeoutMs) || 8000));
+  });
+
+  const outcome = await Promise.race([
+    Promise.all(tasks).then(() => 'done'),
+    timeoutPromise,
+  ]);
+  if (timerId) clearTimeout(timerId);
+
+  if (outcome === 'timeout') {
+    timedOut = true;
+    for (const { inst } of candidates) {
+      if (!inst.vrmRig && !inst.glbRig && !inst.fallbackBuilt && inst.currentStyle === 'vrm') {
+        cancelQueuedHighDetailLoad(inst);
+        inst.vrmLoadToken++;
+        inst.vrmLoading = false;
+        inst.vrmLoadPromise = null;
+        mountFallbackProceduralBody(inst);
+      }
+    }
+  }
+
+  return { total, loaded, timedOut };
 }
 
 export function buildNpcFromSpec({
@@ -1672,7 +2053,9 @@ export function buildNpcFromSpec({
   root.add(bodyPivot);
 
   const initialStyle = getEffectiveNpcStyle();
-  const rigParts = buildBodyByStyle(initialStyle, spec, bodyPivot);
+  const deferHighDetail = initialStyle === 'vrm' && isHighDetailNpcEligible(spec);
+  const rigParts = deferHighDetail ? null : buildBodyByStyle(initialStyle, spec, bodyPivot);
+  const estMetrics = rigParts || estimateNpcMetrics(spec);
 
   const resolvedScale = bodyScale || resolved.bodyScale;
   const clampScale = (v) => Math.max(0.65, Math.min(1.35, Number(v) || 1));
@@ -1684,12 +2067,17 @@ export function buildNpcFromSpec({
   }
 
   const tagMat = createNpcTag(name);
-  const tagBaseY = rigParts.tagY * sy + 0.16;
+  const tagBaseY = estMetrics.tagY * sy + 0.16;
   const tagPlane = plane(2.25, 0.62, tagMat, 0, tagBaseY, 0, 0, 0, root);
   tagPlane.material.side = THREE.DoubleSide;
   tagPlane.renderOrder = 3;
 
-  const collisionRadius = rigParts.collisionRadius * Math.max(sx, sz);
+  if (deferHighDetail) {
+    bodyPivot.visible = false;
+    tagPlane.visible = false;
+  }
+
+  const collisionRadius = estMetrics.collisionRadius * Math.max(sx, sz);
   const initialCollider = withCollision ? circC(x, z, collisionRadius) : null;
   const initialColliderWorld = withCollision ? getActiveCollisionWorld() : null;
   const initialParent = parent || scene;
@@ -1701,15 +2089,22 @@ export function buildNpcFromSpec({
     bodyPivot,
     tagPlane,
     tagMat,
+    sx,
     sy,
+    sz,
     tagBaseY,
     rigParts,
     currentStyle: initialStyle,
     vrmRig: null,
     glbRig: null,
-    vrmPending: initialStyle === 'vrm' && isHighDetailNpcEligible(spec),
+    vrmPending: deferHighDetail,
     vrmLoading: false,
     vrmLoadToken: 0,
+    vrmLoadPromise: null,
+    vrmPrefetched: false,
+    fallbackBuilt: false,
+    revealProgress: 1,
+    lastUsedAt: 0,
     initialParent,
     initialPos: { x, y: 0, z },
     initialYaw: yaw,
@@ -1801,8 +2196,29 @@ export function buildNpcFromSpec({
       root.rotation.y = angleLerp(root.rotation.y, desiredYaw, Math.min(1, dt * 8));
     }
 
-    if (instance.vrmPending && inSameSpace && (instance.roomId !== 'world' || distToPlayer <= 85)) {
-      maybeLoadVrmForInstance(instance);
+    if (instance.revealProgress < 1) {
+      instance.revealProgress = Math.min(1, instance.revealProgress + dt / 0.18);
+      const factor = 0.86 + 0.14 * instance.revealProgress;
+      bodyPivot.scale.set(instance.sx * factor, instance.sy * factor, instance.sz * factor);
+    }
+
+    if (instance.vrmPending && inSameSpace && (instance.roomId !== 'world' || distToPlayer <= HIGH_DETAIL_LOAD_RADIUS)) {
+      if (instance.roomId === 'world' && state.player.sprinting && distToPlayer > HIGH_DETAIL_SPRINT_RADIUS) {
+        if (!instance.vrmPrefetched) {
+          instance.vrmPrefetched = true;
+          prefetchHighDetailAsset(instance.spec);
+        }
+      } else if (!instance.vrmLoading && !highDetailQueue.has(instance)) {
+        enqueueHighDetailNpc(instance, { priority: 0 });
+      }
+    }
+
+    if (inSameSpace && (instance.glbRig || instance.vrmRig) && distToPlayer <= HIGH_DETAIL_LOAD_RADIUS) {
+      instance.lastUsedAt = performance.now();
+    }
+
+    if (instance.roomId === 'world') {
+      evictFarHighDetailNpcs();
     }
 
     if (instance.glbRig) {
@@ -1838,6 +2254,11 @@ export function buildNpcFromSpec({
       });
       tagPlane.position.y = instance.tagBaseY + Math.sin(t * 2.0) * 0.04;
       tagPlane.rotation.y = Math.atan2(camera.position.x - curX, camera.position.z - curZ) - root.rotation.y;
+      void poseManaged;
+      return;
+    }
+
+    if (!instance.rigParts) {
       void poseManaged;
       return;
     }
@@ -1957,8 +2378,10 @@ export function setGlobalNpcStyle(style) {
   const target = VALID_NPC_STYLES.includes(style) ? style : 'storybook';
   for (const inst of activeNpcInstances) {
     if (inst.currentStyle === target) continue;
+    cancelQueuedHighDetailLoad(inst);
     inst.vrmLoadToken++;
     inst.vrmLoading = false;
+    inst.vrmLoadPromise = null;
     if (inst.vrmRig) {
       disposeVrmNpcRig(inst.vrmRig);
       inst.vrmRig = null;
@@ -1972,18 +2395,35 @@ export function setGlobalNpcStyle(style) {
         p.mat?.dispose?.();
       }
     }
-    inst.rigParts = buildBodyByStyle(target, inst.spec, inst.bodyPivot);
+    const deferHighDetail = target === 'vrm' && isHighDetailNpcEligible(inst.spec);
     inst.currentStyle = target;
-    inst.vrmPending = target === 'vrm' && isHighDetailNpcEligible(inst.spec);
-    inst.tagBaseY = inst.rigParts.tagY * inst.sy + 0.16;
+    inst.fallbackBuilt = false;
+    inst.revealProgress = 1;
+    inst.bodyPivot.scale.set(inst.sx, inst.sy, inst.sz);
+    if (deferHighDetail) {
+      inst.bodyPivot.clear();
+      inst.bodyPivot.visible = false;
+      inst.tagPlane.visible = false;
+      inst.rigParts = null;
+      inst.vrmPending = true;
+      inst.tagBaseY = estimateNpcMetrics(inst.spec).tagY * inst.sy + 0.16;
+    } else {
+      inst.rigParts = buildBodyByStyle(target, inst.spec, inst.bodyPivot);
+      inst.bodyPivot.visible = true;
+      inst.tagPlane.visible = true;
+      inst.vrmPending = false;
+      inst.tagBaseY = inst.rigParts.tagY * inst.sy + 0.16;
+    }
   }
 }
 
 export function disposeNpcRig(rig) {
   if (!rig) return;
   if (rig._instance) {
+    cancelQueuedHighDetailLoad(rig._instance);
     rig._instance.vrmLoadToken++;
     rig._instance.vrmLoading = false;
+    rig._instance.vrmLoadPromise = null;
     rig._instance.vrmPending = false;
     if (rig._instance.vrmRig) {
       disposeVrmNpcRig(rig._instance.vrmRig);

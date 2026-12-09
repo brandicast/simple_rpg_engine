@@ -3,7 +3,7 @@
  */
 import { removeZoneCollision } from '../../core/collision.js';
 import { ZONES_MANIFEST, distanceToBbox, getZoneMeta } from './data/zones-manifest.js';
-import { buildZoneGroup } from './zone-builder.js';
+import { buildZoneGroupAsync } from './zone-builder.js';
 
 const ZONE_LOADERS = {
   daan: () => import('./data/zones/daan.json'),
@@ -26,6 +26,7 @@ const MAX_LOADED_ZONES = 4;
 
 const loadedZones = new Map(); // zoneId -> { id, meta, data, built, lastUsed }
 const inflightLoads = new Map(); // zoneId -> Promise
+const inflightControllers = new Map(); // zoneId -> { cancelled: boolean }
 let cachedReplacedOsmIds = new Set();
 let streamSeq = 0;
 
@@ -34,11 +35,18 @@ export function setZoneReplacedOsmIds(ids) {
 }
 
 function unloadZone(zoneId) {
+  const ctrl = inflightControllers.get(zoneId);
+  if (ctrl) {
+    ctrl.cancelled = true;
+  }
   const entry = loadedZones.get(zoneId);
-  if (!entry) return;
-  entry.built?.dispose?.();
-  removeZoneCollision(zoneId);
-  loadedZones.delete(zoneId);
+  if (entry) {
+    entry.built?.dispose?.();
+    loadedZones.delete(zoneId);
+  }
+  if (ctrl || entry) {
+    removeZoneCollision(zoneId);
+  }
 }
 
 function evictFarZones(px, pz, protectedIds = new Set()) {
@@ -77,7 +85,7 @@ function evictFarZones(px, pz, protectedIds = new Set()) {
 
 export async function loadZoneById(
   zoneId,
-  { replacedOsmIds = cachedReplacedOsmIds, anchorPos = null, skipEvict = false } = {}
+  { replacedOsmIds = cachedReplacedOsmIds, anchorPos = null, skipEvict = false, frameBudgetMs = 6 } = {}
 ) {
   const existing = loadedZones.get(zoneId);
   if (existing) {
@@ -85,6 +93,8 @@ export async function loadZoneById(
     return existing;
   }
   if (inflightLoads.has(zoneId)) {
+    const activeCtrl = inflightControllers.get(zoneId);
+    if (activeCtrl) activeCtrl.cancelled = false;
     return inflightLoads.get(zoneId);
   }
 
@@ -92,10 +102,26 @@ export async function loadZoneById(
   const loader = ZONE_LOADERS[zoneId];
   if (!meta || !loader) return null;
 
+  const ctrl = { cancelled: false };
+  inflightControllers.set(zoneId, ctrl);
+
   const task = (async () => {
     const mod = await loader();
+    if (ctrl.cancelled) {
+      removeZoneCollision(zoneId);
+      return null;
+    }
     const data = mod?.default || mod;
-    const built = buildZoneGroup(data, { replacedOsmIds });
+    const built = await buildZoneGroupAsync(data, {
+      replacedOsmIds,
+      frameBudgetMs,
+      isCancelled: () => ctrl.cancelled,
+    });
+    if (!built || ctrl.cancelled) {
+      built?.dispose?.();
+      removeZoneCollision(zoneId);
+      return null;
+    }
     const entry = {
       id: zoneId,
       meta,
@@ -115,7 +141,12 @@ export async function loadZoneById(
   try {
     return await task;
   } finally {
-    inflightLoads.delete(zoneId);
+    if (inflightLoads.get(zoneId) === task) {
+      inflightLoads.delete(zoneId);
+    }
+    if (inflightControllers.get(zoneId) === ctrl) {
+      inflightControllers.delete(zoneId);
+    }
   }
 }
 
@@ -147,6 +178,12 @@ export async function ensureZonesNear(x, z, opts = {}) {
 
   evictFarZones(x, z, new Set(selected.map(({ meta }) => meta.id)));
   return getLoadedZoneIds();
+}
+
+export function ensureLoadedZoneOutlines() {
+  for (const entry of loadedZones.values()) {
+    entry.built?.ensureOutlines?.();
+  }
 }
 
 export function getLoadedZones() {

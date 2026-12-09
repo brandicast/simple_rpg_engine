@@ -1,8 +1,8 @@
 {
-  "version": "v2026.12.09-r07+pwa-auto-update",
-  "shortVersion": "v2026.12.09-r07",
+  "version": "v2026.12.09-r08+perf-npc-zone-preload",
+  "shortVersion": "v2026.12.09-r08",
   "date": "2026-12-09",
-  "revision": 7,
-  "tag": "pwa-auto-update",
-  "summary": "PWA 沿用 APP_VERSION 單一版號實作自動偵測新版與清快取自動更新"
+  "revision": 8,
+  "tag": "perf-npc-zone-preload",
+  "summary": "重構 NPC 排程佇列與衝刺節流 LRU 回收、分區分幀建置與延遲描邊、首次載入預載設定風格 NPC"
 }

@@ -613,7 +613,25 @@ function buildZoneBoundaryBarriers(zoneId, parent, disposables) {
   }
 }
 
-export function buildZoneGroup(zoneData, { replacedOsmIds = new Set(), targetScene = scene } = {}) {
+function yieldZoneFrame() {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      resolve();
+    };
+    const timer = setTimeout(finish, 24);
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => {
+        clearTimeout(timer);
+        finish();
+      });
+    }
+  });
+}
+
+function createZoneBuildSession(zoneData, { replacedOsmIds = new Set(), targetScene = scene } = {}) {
   const zoneId = zoneData.id || 'daan';
   const group = new THREE.Group();
   group.name = `zone-${zoneId}`;
@@ -625,6 +643,14 @@ export function buildZoneGroup(zoneData, { replacedOsmIds = new Set(), targetSce
     textures: [],
   };
   const zoneResult = { interactions: [] };
+  const wallBuckets = new Map();
+  const roofCapGeos = [];
+  const wallMergedGeos = [];
+
+  let disposed = false;
+  let outlinesBuilt = false;
+  let outlineCursor = 0;
+  let outlineTask = null;
 
   const [minX, maxX, minZ, maxZ] = zoneData.bbox;
   const cx = (minX + maxX) / 2;
@@ -632,180 +658,216 @@ export function buildZoneGroup(zoneData, { replacedOsmIds = new Set(), targetSce
   const spanW = maxX - minX;
   const spanD = maxZ - minZ;
 
-  withZoneCollision(zoneId, () => {
-    // 1. 區域外圍草地襯底（非大安區時提供陸地草坪底襯，依索引分層避免交界 Z-fighting）與精準對齊 bbox 的街廓底板
-    if (zoneId !== 'daan') {
-      const zoneIdx = Math.max(0, ZONES_MANIFEST.findIndex((z) => z.id === zoneId));
-      const grassY = -0.055 - zoneIdx * 0.002;
-      const grassBase = flat(spanW + 284, spanD + 284, '#8ec865', cx, grassY, cz, group);
-      disposables.geometries.push(grassBase.geometry);
+  const filteredBuildings = (zoneData.buildings || []).filter(
+    (b) => !replacedOsmIds.has(b.id) && !ALWAYS_SKIP_OSM_IDS.has(b.id)
+  );
+
+  function disposePendingTempGeos() {
+    for (const bucket of wallBuckets.values()) {
+      for (const g of bucket.geos) g?.dispose?.();
+      bucket.geos.length = 0;
     }
-    const streetBase = flat(spanW, spanD, '#dcd6ca', cx, -0.02, cz, group);
-    disposables.geometries.push(streetBase.geometry);
+    wallBuckets.clear();
+    for (const g of roofCapGeos) g?.dispose?.();
+    roofCapGeos.length = 0;
+  }
 
-    // 2. 帶 UV 路面貼圖的道路網、立體高架人行道（含緣石與導盲磚）與橋梁
-    const majorSegs = [];
-    const tertiarySegs = [];
-    const alleySegs = [];
-    const footSegs = [];
-    const bridgeSegs = [];
-    const arterialSegs = [];
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    disposePendingTempGeos();
+    wallMergedGeos.length = 0;
+    targetScene.remove(group);
+    for (const geo of disposables.geometries) geo?.dispose?.();
+    for (const tex of disposables.textures) tex?.dispose?.();
+    for (const mat of disposables.materials) mat?.dispose?.();
+    disposables.geometries.length = 0;
+    disposables.textures.length = 0;
+    disposables.materials.length = 0;
+  }
 
-    for (const road of zoneData.roads || []) {
-      let target = alleySegs;
-      if (road.isBridge) target = bridgeSegs;
-      else if (road.width >= 11) target = majorSegs;
-      else if (road.width >= 9) target = tertiarySegs;
-      else if (road.width <= 3) target = footSegs;
-
-      const hasRaisedSidewalk = !road.isBridge && road.width >= 9;
-      for (let i = 0; i < road.points.length - 1; i++) {
-        const seg = { a: road.points[i], b: road.points[i + 1], width: road.width };
-        target.push(seg);
-        if (hasRaisedSidewalk) arterialSegs.push(seg);
+  function runStage1GroundAndBuildingColliders() {
+    withZoneCollision(zoneId, () => {
+      if (zoneId !== 'daan') {
+        const zoneIdx = Math.max(0, ZONES_MANIFEST.findIndex((z) => z.id === zoneId));
+        const grassY = -0.055 - zoneIdx * 0.002;
+        const grassBase = flat(spanW + 284, spanD + 284, '#8ec865', cx, grassY, cz, group);
+        disposables.geometries.push(grassBase.geometry);
       }
-    }
+      const streetBase = flat(spanW, spanD, '#dcd6ca', cx, -0.02, cz, group);
+      disposables.geometries.push(streetBase.geometry);
 
-    const roadMats = getSharedRoadMaterials();
-    const { waterMat, bankMat, bridgeDeckMat } = getTerrainMaterials();
-
-    // 溪流與河岸護坡地形（小坑溪、指南溪、大坑溪）
-    const waterSegs = [];
-    const bankSegs = [];
-    for (const ww of zoneData.waterways || []) {
-      for (let i = 0; i < ww.points.length - 1; i++) {
-        waterSegs.push({ a: ww.points[i], b: ww.points[i + 1], width: ww.width });
-        bankSegs.push({ a: ww.points[i], b: ww.points[i + 1], width: ww.width + 2.4 });
+      // 先行註冊本區建築多邊形碰撞，確保分幀建置期間玩家衝刺也不會穿牆
+      for (const b of filteredBuildings) {
+        polyC(b.polygon, b.bbox);
       }
-    }
-    const bankMesh = buildTexturedRibbonMesh(bankSegs, 0.004, bankMat, { tileLength: 6 });
-    if (bankMesh) {
-      group.add(bankMesh);
-      disposables.geometries.push(bankMesh.geometry);
-    }
-    const waterMesh = buildTexturedRibbonMesh(waterSegs, 0.009, waterMat, { tileLength: 8 });
-    if (waterMesh) {
-      group.add(waterMesh);
-      disposables.geometries.push(waterMesh.geometry);
-    }
-
-    for (const [segs, y, mat, tileLen] of [
-      [majorSegs, 0.015, roadMats.major, 14],
-      [tertiarySegs, 0.014, roadMats.tertiary, 12],
-      [alleySegs, 0.012, roadMats.alley, 8],
-      [footSegs, 0.018, roadMats.sidewalk, 4],
-      [bridgeSegs, 0.024, bridgeDeckMat, 5],
-    ]) {
-      const m = buildTexturedRibbonMesh(segs, y, mat, { tileLength: tileLen });
-      if (m) {
-        group.add(m);
-        disposables.geometries.push(m.geometry);
-      }
-    }
-
-    // 先配置路口襯墊、黃色網狀線與斑馬線／停止線，再沿非路口幹道建立立體 3D 人行道與車阻
-    const intersections = addIntersectionDetails(zoneData.roads || [], group, disposables, zoneId);
-    const raisedSidewalk = buildRaisedSidewalkMeshes(arterialSegs, {
-      curbHeight: 0.08,
-      sidewalkWidth: 2.1,
-      topMat: roadMats.sidewalkTop,
-      curbMat: roadMats.sidewalkCurb,
-      intersections,
     });
-    group.add(raisedSidewalk.group);
-    disposables.geometries.push(...raisedSidewalk.geometries);
-    disposables.materials.push(...raisedSidewalk.materials);
+  }
 
-    const bollards = buildRoadsideBollardsMesh(majorSegs, {
-      spacing: 28,
-      curbHeight: 0.08,
-      intersections,
+  function runStage2RoadsAndWaterways() {
+    let intersections = [];
+    withZoneCollision(zoneId, () => {
+      const majorSegs = [];
+      const tertiarySegs = [];
+      const alleySegs = [];
+      const footSegs = [];
+      const bridgeSegs = [];
+      const arterialSegs = [];
+
+      for (const road of zoneData.roads || []) {
+        let target = alleySegs;
+        if (road.isBridge) target = bridgeSegs;
+        else if (road.width >= 11) target = majorSegs;
+        else if (road.width >= 9) target = tertiarySegs;
+        else if (road.width <= 3) target = footSegs;
+
+        const hasRaisedSidewalk = !road.isBridge && road.width >= 9;
+        for (let i = 0; i < road.points.length - 1; i++) {
+          const seg = { a: road.points[i], b: road.points[i + 1], width: road.width };
+          target.push(seg);
+          if (hasRaisedSidewalk) arterialSegs.push(seg);
+        }
+      }
+
+      const roadMats = getSharedRoadMaterials();
+      const { waterMat, bankMat, bridgeDeckMat } = getTerrainMaterials();
+
+      const waterSegs = [];
+      const bankSegs = [];
+      for (const ww of zoneData.waterways || []) {
+        for (let i = 0; i < ww.points.length - 1; i++) {
+          waterSegs.push({ a: ww.points[i], b: ww.points[i + 1], width: ww.width });
+          bankSegs.push({ a: ww.points[i], b: ww.points[i + 1], width: ww.width + 2.4 });
+        }
+      }
+      const bankMesh = buildTexturedRibbonMesh(bankSegs, 0.004, bankMat, { tileLength: 6 });
+      if (bankMesh) {
+        group.add(bankMesh);
+        disposables.geometries.push(bankMesh.geometry);
+      }
+      const waterMesh = buildTexturedRibbonMesh(waterSegs, 0.009, waterMat, { tileLength: 8 });
+      if (waterMesh) {
+        group.add(waterMesh);
+        disposables.geometries.push(waterMesh.geometry);
+      }
+
+      for (const [segs, y, mat, tileLen] of [
+        [majorSegs, 0.015, roadMats.major, 14],
+        [tertiarySegs, 0.014, roadMats.tertiary, 12],
+        [alleySegs, 0.012, roadMats.alley, 8],
+        [footSegs, 0.018, roadMats.sidewalk, 4],
+        [bridgeSegs, 0.024, bridgeDeckMat, 5],
+      ]) {
+        const m = buildTexturedRibbonMesh(segs, y, mat, { tileLength: tileLen });
+        if (m) {
+          group.add(m);
+          disposables.geometries.push(m.geometry);
+        }
+      }
+
+      intersections = addIntersectionDetails(zoneData.roads || [], group, disposables, zoneId);
+      const raisedSidewalk = buildRaisedSidewalkMeshes(arterialSegs, {
+        curbHeight: 0.08,
+        sidewalkWidth: 2.1,
+        topMat: roadMats.sidewalkTop,
+        curbMat: roadMats.sidewalkCurb,
+        intersections,
+      });
+      group.add(raisedSidewalk.group);
+      disposables.geometries.push(...raisedSidewalk.geometries);
+      disposables.materials.push(...raisedSidewalk.materials);
+
+      const bollards = buildRoadsideBollardsMesh(majorSegs, {
+        spacing: 28,
+        curbHeight: 0.08,
+        intersections,
+      });
+      group.add(bollards.group);
+      disposables.geometries.push(...bollards.geometries);
+      disposables.materials.push(...bollards.materials);
     });
-    group.add(bollards.group);
-    disposables.geometries.push(...bollards.geometries);
-    disposables.materials.push(...bollards.materials);
+    return intersections;
+  }
 
-    // 3. 合併公園與山坡林地、自然樹叢
-    const parkGeos = [];
-    for (const park of zoneData.parks || []) {
-      const g = prepForMerge(new THREE.ShapeGeometry(shapeFromXZ(park.polygon)));
-      g.rotateX(-Math.PI / 2);
-      parkGeos.push(g);
-    }
-    if (parkGeos.length > 0) {
-      const mergedParks = mergeGeometries(parkGeos, false);
-      for (const g of parkGeos) g.dispose();
-      if (mergedParks) {
-        const pm = new THREE.Mesh(mergedParks, toon('#86c35a'));
-        pm.position.y = 0.022;
-        pm.receiveShadow = true;
-        group.add(pm);
-        disposables.geometries.push(mergedParks);
+  function runStage3ParksAndWoods() {
+    withZoneCollision(zoneId, () => {
+      const parkGeos = [];
+      for (const park of zoneData.parks || []) {
+        const g = prepForMerge(new THREE.ShapeGeometry(shapeFromXZ(park.polygon)));
+        g.rotateX(-Math.PI / 2);
+        parkGeos.push(g);
       }
-    }
-
-    const woodGeos = [];
-    for (const wood of zoneData.woods || []) {
-      const g = prepForMerge(new THREE.ShapeGeometry(shapeFromXZ(wood.polygon)));
-      g.rotateX(-Math.PI / 2);
-      woodGeos.push(g);
-    }
-    if (woodGeos.length > 0) {
-      const mergedWoods = mergeGeometries(woodGeos, false);
-      for (const g of woodGeos) g.dispose();
-      if (mergedWoods) {
-        const wm = new THREE.Mesh(mergedWoods, toon('#6aa84f'));
-        wm.position.y = 0.016;
-        wm.receiveShadow = true;
-        group.add(wm);
-        disposables.geometries.push(mergedWoods);
+      if (parkGeos.length > 0) {
+        const mergedParks = mergeGeometries(parkGeos, false);
+        for (const g of parkGeos) g.dispose();
+        if (mergedParks) {
+          const pm = new THREE.Mesh(mergedParks, toon('#86c35a'));
+          pm.position.y = 0.022;
+          pm.receiveShadow = true;
+          group.add(pm);
+          disposables.geometries.push(mergedParks);
+        }
       }
 
-      // 依大型林坡區域散佈最多 16 棵低面數賽璐珞喬木（檢查避開道路與建物，卸載分區時隨 group 移除）
-      const woodCandidates = (zoneData.woods || [])
-        .map((w) => {
-          const [x0, x1, z0, z1] = w.bbox;
-          return {
-            cx: (x0 + x1) / 2,
-            cz: (z0 + z1) / 2,
-            area: (x1 - x0) * (z1 - z0),
-          };
-        })
-        .sort((a, b) => b.area - a.area)
-        .slice(0, 16);
+      const woodGeos = [];
+      for (const wood of zoneData.woods || []) {
+        const g = prepForMerge(new THREE.ShapeGeometry(shapeFromXZ(wood.polygon)));
+        g.rotateX(-Math.PI / 2);
+        woodGeos.push(g);
+      }
+      if (woodGeos.length > 0) {
+        const mergedWoods = mergeGeometries(woodGeos, false);
+        for (const g of woodGeos) g.dispose();
+        if (mergedWoods) {
+          const wm = new THREE.Mesh(mergedWoods, toon('#6aa84f'));
+          wm.position.y = 0.016;
+          wm.receiveShadow = true;
+          group.add(wm);
+          disposables.geometries.push(mergedWoods);
+        }
 
-      for (const item of woodCandidates) {
-        let blocked = false;
-        for (const r of zoneData.roads || []) {
-          for (const [rx, rz] of r.points) {
-            if (Math.hypot(item.cx - rx, item.cz - rz) < r.width / 2 + 2.5) {
+        const woodCandidates = (zoneData.woods || [])
+          .map((w) => {
+            const [x0, x1, z0, z1] = w.bbox;
+            return {
+              cx: (x0 + x1) / 2,
+              cz: (z0 + z1) / 2,
+              area: (x1 - x0) * (z1 - z0),
+            };
+          })
+          .sort((a, b) => b.area - a.area)
+          .slice(0, 16);
+
+        for (const item of woodCandidates) {
+          let blocked = false;
+          for (const r of zoneData.roads || []) {
+            for (const [rx, rz] of r.points) {
+              if (Math.hypot(item.cx - rx, item.cz - rz) < r.width / 2 + 2.5) {
+                blocked = true;
+                break;
+              }
+            }
+            if (blocked) break;
+          }
+          if (blocked) continue;
+          for (const b of zoneData.buildings || []) {
+            const [bx0, bx1, bz0, bz1] = b.bbox;
+            if (item.cx >= bx0 - 2 && item.cx <= bx1 + 2 && item.cz >= bz0 - 2 && item.cz <= bz1 + 2) {
               blocked = true;
               break;
             }
           }
-          if (blocked) break;
-        }
-        if (blocked) continue;
-        for (const b of zoneData.buildings || []) {
-          const [bx0, bx1, bz0, bz1] = b.bbox;
-          if (item.cx >= bx0 - 2 && item.cx <= bx1 + 2 && item.cz >= bz0 - 2 && item.cz <= bz1 + 2) {
-            blocked = true;
-            break;
+          if (!blocked) {
+            toonTree(item.cx, item.cz, 1.1, group);
           }
         }
-        if (!blocked) {
-          toonTree(item.cx, item.cz, 1.1, group);
-        }
       }
-    }
+    });
+  }
 
-    // 4. 依建築分類合併帶窗格立面紋理的賽璐珞建築＋純色屋頂蓋＋描邊＋區域碰撞
-    const wallBuckets = new Map();
-    const roofCapGeos = [];
-    const outlineWallGeos = [];
-
-    (zoneData.buildings || []).forEach((b, idx) => {
-      if (replacedOsmIds.has(b.id) || ALWAYS_SKIP_OSM_IDS.has(b.id)) return;
+  function processBuildingBatch(startIdx, endIdx) {
+    for (let idx = startIdx; idx < endIdx; idx++) {
+      const b = filteredBuildings[idx];
       const palette = CATEGORY_PALETTES[b.category] || CATEGORY_PALETTES.residential;
       const color = palette[idx % palette.length];
       const texGroup =
@@ -820,6 +882,7 @@ export function buildZoneGroup(zoneData, { replacedOsmIds = new Set(), targetSce
       }
 
       const shape = shapeFromXZ(b.polygon);
+      // 單次擠出建築牆體幾何（同時供貼圖牆體與按需描邊使用，不再重複 ExtrudeGeometry）
       const wallGeo = prepForMerge(
         new THREE.ExtrudeGeometry(shape, {
           depth: b.height,
@@ -834,110 +897,236 @@ export function buildZoneGroup(zoneData, { replacedOsmIds = new Set(), targetSce
       roofGeo.rotateX(-Math.PI / 2);
       roofGeo.translate(0, b.height + 0.025, 0);
       roofCapGeos.push(roofGeo);
-
-      const outGeo = prepForMerge(
-        new THREE.ExtrudeGeometry(shape, {
-          depth: b.height,
-          bevelEnabled: false,
-        }),
-        { keepUv: false }
-      );
-      outGeo.rotateX(-Math.PI / 2);
-      outlineWallGeos.push(outGeo);
-
-      polyC(b.polygon, b.bbox);
-    });
-
-    for (const { texGroup, color, geos } of wallBuckets.values()) {
-      if (geos.length === 0) continue;
-      const merged = mergeGeometries(geos, false);
-      for (const g of geos) g.dispose();
-      if (!merged) continue;
-      const mat = toonMapped(getSharedFacadePalette(texGroup), { color });
-      const mesh = new THREE.Mesh(merged, mat);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      group.add(mesh);
-      disposables.geometries.push(merged);
-      disposables.materials.push(mat);
     }
+  }
 
-    if (roofCapGeos.length > 0) {
-      const mergedRoofs = mergeGeometries(roofCapGeos, false);
-      for (const g of roofCapGeos) g.dispose();
-      if (mergedRoofs) {
-        const roofMesh = new THREE.Mesh(mergedRoofs, toon('#cfc8bc'));
-        roofMesh.castShadow = true;
-        roofMesh.receiveShadow = true;
-        group.add(roofMesh);
-        disposables.geometries.push(mergedRoofs);
-      }
+  function mergeBuildingBucket(bucket) {
+    const { texGroup, color, geos } = bucket;
+    if (geos.length === 0) return;
+    const merged = mergeGeometries(geos, false);
+    for (const g of geos) g.dispose();
+    geos.length = 0;
+    if (!merged) return;
+    const mat = toonMapped(getSharedFacadePalette(texGroup), { color });
+    const mesh = new THREE.Mesh(merged, mat);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+    disposables.geometries.push(merged);
+    disposables.materials.push(mat);
+    wallMergedGeos.push(merged);
+  }
+
+  function mergeRoofCaps() {
+    if (roofCapGeos.length === 0) return;
+    const mergedRoofs = mergeGeometries(roofCapGeos, false);
+    for (const g of roofCapGeos) g.dispose();
+    roofCapGeos.length = 0;
+    if (mergedRoofs) {
+      const roofMesh = new THREE.Mesh(mergedRoofs, toon('#cfc8bc'));
+      roofMesh.castShadow = true;
+      roofMesh.receiveShadow = true;
+      group.add(roofMesh);
+      disposables.geometries.push(mergedRoofs);
     }
+  }
 
-    if (outlineWallGeos.length > 0) {
-      const fullBuildings = mergeGeometries(outlineWallGeos, false);
-      for (const g of outlineWallGeos) g.dispose();
-      if (fullBuildings) {
-        const edges = new THREE.EdgesGeometry(fullBuildings, 28);
-        fullBuildings.dispose();
+  function ensureOutlinesSync() {
+    if (disposed || outlinesBuilt || !ENV_LINE_OUT.visible) return false;
+    while (outlineCursor < wallMergedGeos.length) {
+      const geo = wallMergedGeos[outlineCursor++];
+      const edges = new THREE.EdgesGeometry(geo, 28);
+      const line = new THREE.LineSegments(edges, ENV_LINE_OUT);
+      group.add(line);
+      disposables.geometries.push(edges);
+    }
+    outlinesBuilt = true;
+    return true;
+  }
+
+  function ensureOutlines({ frameBudgetMs = 6 } = {}) {
+    if (disposed || outlinesBuilt || !ENV_LINE_OUT.visible || wallMergedGeos.length === 0) {
+      return Promise.resolve(false);
+    }
+    if (outlineTask) return outlineTask;
+
+    outlineTask = (async () => {
+      let sliceStart = performance.now();
+      while (outlineCursor < wallMergedGeos.length) {
+        if (disposed || !ENV_LINE_OUT.visible) return false;
+        const geo = wallMergedGeos[outlineCursor++];
+        const edges = new THREE.EdgesGeometry(geo, 28);
         const line = new THREE.LineSegments(edges, ENV_LINE_OUT);
         group.add(line);
         disposables.geometries.push(edges);
+        if (
+          outlineCursor < wallMergedGeos.length &&
+          performance.now() - sliceStart >= frameBudgetMs
+        ) {
+          await yieldZoneFrame();
+          sliceStart = performance.now();
+        }
       }
-    }
+      if (!disposed) {
+        outlinesBuilt = true;
+      }
+      return outlinesBuilt;
+    })().finally(() => {
+      outlineTask = null;
+    });
 
-    // 5. 路名指示牌
-    for (const lbl of zoneData.streetLabels || []) {
-      const isAlley = lbl.name.includes('巷') || lbl.name.includes('弄');
-      const offset = isAlley ? 2.8 : 7.2;
-      buildStreetSign(
-        lbl.name,
-        lbl.x + offset,
-        lbl.z - offset * 0.4,
-        isAlley ? '#2f6f4f' : '#1f3c8f',
+    return outlineTask;
+  }
+
+  function runStage5StreetDetails(intersections) {
+    withZoneCollision(zoneId, () => {
+      for (const lbl of zoneData.streetLabels || []) {
+        const isAlley = lbl.name.includes('巷') || lbl.name.includes('弄');
+        const offset = isAlley ? 2.8 : 7.2;
+        buildStreetSign(
+          lbl.name,
+          lbl.x + offset,
+          lbl.z - offset * 0.4,
+          isAlley ? '#2f6f4f' : '#1f3c8f',
+          group,
+          disposables
+        );
+      }
+
+      if (zoneId === 'daan') {
+        buildMinhuiParkProps(group);
+        buildStreetFurniture(group);
+      } else {
+        addLandmarkRooftopBadges(zoneData.buildings || [], replacedOsmIds, group, disposables);
+      }
+
+      const interactions = buildZoneConvenienceStores(
+        zoneData.convenienceStores || [],
         group,
         disposables
       );
-    }
 
-    // 6. 大安區專屬：民輝公園細節與街區安全島/路燈/紅綠燈；其餘區域：重點建築地標看板
-    if (zoneId === 'daan') {
-      buildMinhuiParkProps(group);
-      buildStreetFurniture(group);
-    } else {
-      addLandmarkRooftopBadges(zoneData.buildings || [], replacedOsmIds, group, disposables);
-    }
+      buildTaiwanZoneDetails({
+        zoneId,
+        roads: zoneData.roads || [],
+        buildings: zoneData.buildings || [],
+        replacedOsmIds,
+        intersections,
+        parent: group,
+        disposables,
+      });
 
-    // 7. 分區便利商店（7-ELEVEN / 全家 / 萊爾富 / OKmart）自動擬真店面與互動
-    const interactions = buildZoneConvenienceStores(
-      zoneData.convenienceStores || [],
-      group,
-      disposables
-    );
-
-    // 7.5 台灣街景微細節（遮雨棚、鐵窗、冷氣、水塔、電線桿與懸垂電線）
-    buildTaiwanZoneDetails({
-      zoneId,
-      roads: zoneData.roads || [],
-      buildings: zoneData.buildings || [],
-      replacedOsmIds,
-      intersections,
-      parent: group,
-      disposables,
+      buildZoneBoundaryBarriers(zoneId, group, disposables);
+      zoneResult.interactions = interactions;
     });
-
-    // 8. 未開放／未建模區外圍警戒護欄與界樁（相鄰已建模分區自動留空互通）
-    buildZoneBoundaryBarriers(zoneId, group, disposables);
-
-    zoneResult.interactions = interactions;
-  });
-
-  function dispose() {
-    targetScene.remove(group);
-    for (const geo of disposables.geometries) geo?.dispose?.();
-    for (const tex of disposables.textures) tex?.dispose?.();
-    for (const mat of disposables.materials) mat?.dispose?.();
   }
 
-  return { group, dispose, interactions: zoneResult.interactions };
+  return {
+    group,
+    zoneResult,
+    filteredBuildings,
+    wallBuckets,
+    dispose,
+    ensureOutlines,
+    ensureOutlinesSync,
+    runStage1GroundAndBuildingColliders,
+    runStage2RoadsAndWaterways,
+    runStage3ParksAndWoods,
+    processBuildingBatch,
+    mergeBuildingBucket,
+    mergeRoofCaps,
+    runStage5StreetDetails,
+  };
+}
+
+export function buildZoneGroup(zoneData, { replacedOsmIds = new Set(), targetScene = scene } = {}) {
+  const session = createZoneBuildSession(zoneData, { replacedOsmIds, targetScene });
+  session.runStage1GroundAndBuildingColliders();
+  const intersections = session.runStage2RoadsAndWaterways();
+  session.runStage3ParksAndWoods();
+  session.processBuildingBatch(0, session.filteredBuildings.length);
+  for (const bucket of session.wallBuckets.values()) {
+    session.mergeBuildingBucket(bucket);
+  }
+  session.wallBuckets.clear();
+  session.mergeRoofCaps();
+  if (ENV_LINE_OUT.visible) {
+    session.ensureOutlinesSync();
+  }
+  session.runStage5StreetDetails(intersections);
+
+  return {
+    group: session.group,
+    dispose: session.dispose,
+    interactions: session.zoneResult.interactions,
+    ensureOutlines: session.ensureOutlines,
+  };
+}
+
+export async function buildZoneGroupAsync(
+  zoneData,
+  {
+    replacedOsmIds = new Set(),
+    targetScene = scene,
+    frameBudgetMs = 6,
+    isCancelled = null,
+  } = {}
+) {
+  const session = createZoneBuildSession(zoneData, { replacedOsmIds, targetScene });
+  const checkCancelled = () => {
+    if (isCancelled?.()) {
+      session.dispose();
+      return true;
+    }
+    return false;
+  };
+
+  let sliceStart = performance.now();
+  const maybeYield = async () => {
+    if (performance.now() - sliceStart >= frameBudgetMs) {
+      await yieldZoneFrame();
+      sliceStart = performance.now();
+    }
+    return checkCancelled();
+  };
+
+  session.runStage1GroundAndBuildingColliders();
+  if (await maybeYield()) return null;
+
+  const intersections = session.runStage2RoadsAndWaterways();
+  if (await maybeYield()) return null;
+
+  session.runStage3ParksAndWoods();
+  if (await maybeYield()) return null;
+
+  const totalBuildings = session.filteredBuildings.length;
+  const BATCH_SIZE = 28;
+  for (let i = 0; i < totalBuildings; i += BATCH_SIZE) {
+    session.processBuildingBatch(i, Math.min(totalBuildings, i + BATCH_SIZE));
+    if (i + BATCH_SIZE < totalBuildings && (await maybeYield())) return null;
+  }
+
+  for (const bucket of session.wallBuckets.values()) {
+    session.mergeBuildingBucket(bucket);
+    if (await maybeYield()) return null;
+  }
+  session.wallBuckets.clear();
+
+  session.mergeRoofCaps();
+  if (await maybeYield()) return null;
+
+  if (ENV_LINE_OUT.visible) {
+    await session.ensureOutlines({ frameBudgetMs });
+    if (checkCancelled()) return null;
+  }
+
+  session.runStage5StreetDetails(intersections);
+  if (checkCancelled()) return null;
+
+  return {
+    group: session.group,
+    dispose: session.dispose,
+    interactions: session.zoneResult.interactions,
+    ensureOutlines: session.ensureOutlines,
+  };
 }

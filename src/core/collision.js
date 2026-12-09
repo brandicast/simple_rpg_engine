@@ -4,12 +4,45 @@
 import { state } from './state.js';
 import { clampPointToModeledZones } from '../world/scene/data/zones-manifest.js';
 
-export function createCollisionWorld(bounds = null) {
+const POLY_GRID_CELL = 32;
+let polyQueryStamp = 1;
+
+function createLayerBucket() {
   return {
     boxes: [],
     circles: [],
     polygons: [],
-    zoneLayers: new Map(), // zoneId -> { boxes: [], circles: [], polygons: [] }
+    polyGrid: new Map(),
+    bbox: [Infinity, -Infinity, Infinity, -Infinity],
+    hasBbox: false,
+  };
+}
+
+function expandLayerBbox(layer, minX, maxX, minZ, maxZ) {
+  if (!layer) return;
+  if (!layer.hasBbox) {
+    layer.bbox[0] = minX;
+    layer.bbox[1] = maxX;
+    layer.bbox[2] = minZ;
+    layer.bbox[3] = maxZ;
+    layer.hasBbox = true;
+    return;
+  }
+  if (minX < layer.bbox[0]) layer.bbox[0] = minX;
+  if (maxX > layer.bbox[1]) layer.bbox[1] = maxX;
+  if (minZ < layer.bbox[2]) layer.bbox[2] = minZ;
+  if (maxZ > layer.bbox[3]) layer.bbox[3] = maxZ;
+}
+
+function gridKey(gx, gz) {
+  return (gx + 131072) * 262144 + (gz + 131072);
+}
+
+export function createCollisionWorld(bounds = null) {
+  const base = createLayerBucket();
+  return {
+    ...base,
+    zoneLayers: new Map(), // zoneId -> layerBucket
     bounds,
   };
 }
@@ -51,7 +84,7 @@ export function withCollisionWorld(world, fn) {
 export function withZoneCollision(zoneId, fn) {
   let layer = outdoorWorld.zoneLayers.get(zoneId);
   if (!layer) {
-    layer = { boxes: [], circles: [], polygons: [] };
+    layer = createLayerBucket();
     outdoorWorld.zoneLayers.set(zoneId, layer);
   }
   const prevWorld = activeWorld;
@@ -75,14 +108,19 @@ export function getLoadedCollisionZones() {
 }
 
 export function boxC(x0, x1, z0, z1, opts = {}) {
+  const minX = Math.min(x0, x1);
+  const maxX = Math.max(x0, x1);
+  const minZ = Math.min(z0, z1);
+  const maxZ = Math.max(z0, z1);
   activeTargetLayer.boxes.push({
-    x0: Math.min(x0, x1),
-    x1: Math.max(x0, x1),
-    z0: Math.min(z0, z1),
-    z1: Math.max(z0, z1),
+    x0: minX,
+    x1: maxX,
+    z0: minZ,
+    z1: maxZ,
     minY: opts.minY ?? 0,
     maxY: opts.maxY ?? 100,
   });
+  expandLayerBbox(activeTargetLayer, minX, maxX, minZ, maxZ);
 }
 
 export function circC(x, z, r, opts = {}) {
@@ -94,6 +132,7 @@ export function circC(x, z, r, opts = {}) {
     ...(opts.maxY !== undefined ? { maxY: opts.maxY } : {}),
   };
   activeTargetLayer.circles.push(entry);
+  expandLayerBbox(activeTargetLayer, x - r, x + r, z - r, z + r);
   return entry;
 }
 
@@ -124,7 +163,26 @@ export function polyC(points, bbox = null) {
     }
     b = [minX, maxX, minZ, maxZ];
   }
-  activeTargetLayer.polygons.push({ points, bbox: b });
+  const entry = { points, bbox: b, stamp: 0 };
+  activeTargetLayer.polygons.push(entry);
+  expandLayerBbox(activeTargetLayer, b[0], b[1], b[2], b[3]);
+  if (activeTargetLayer.polyGrid) {
+    const gx0 = Math.floor(b[0] / POLY_GRID_CELL);
+    const gx1 = Math.floor(b[1] / POLY_GRID_CELL);
+    const gz0 = Math.floor(b[2] / POLY_GRID_CELL);
+    const gz1 = Math.floor(b[3] / POLY_GRID_CELL);
+    for (let gx = gx0; gx <= gx1; gx++) {
+      for (let gz = gz0; gz <= gz1; gz++) {
+        const key = gridKey(gx, gz);
+        let bucket = activeTargetLayer.polyGrid.get(key);
+        if (!bucket) {
+          bucket = [];
+          activeTargetLayer.polyGrid.set(key, bucket);
+        }
+        bucket.push(entry);
+      }
+    }
+  }
 }
 
 function pointInPoly(px, pz, pts) {
@@ -141,8 +199,61 @@ function pointInPoly(px, pz, pts) {
   return inside;
 }
 
+function resolvePolyEntry(poly, pos, radius) {
+  const [minX, maxX, minZ, maxZ] = poly.bbox;
+  let px = pos.x;
+  let pz = pos.z;
+  if (px < minX - radius || px > maxX + radius || pz < minZ - radius || pz > maxZ + radius) {
+    return;
+  }
+  const pts = poly.points;
+  let bestDistSq = Infinity;
+  let bestCx = px;
+  let bestCz = pz;
+  for (let i = 0; i < pts.length; i++) {
+    const [ax, az] = pts[i];
+    const [bx, bz] = pts[(i + 1) % pts.length];
+    const abx = bx - ax;
+    const abz = bz - az;
+    const lenSq = abx * abx + abz * abz;
+    const t = lenSq > 1e-8 ? Math.max(0, Math.min(1, ((px - ax) * abx + (pz - az) * abz) / lenSq)) : 0;
+    const cx = ax + t * abx;
+    const cz = az + t * abz;
+    const dx = px - cx;
+    const dz = pz - cz;
+    const dSq = dx * dx + dz * dz;
+    if (dSq < bestDistSq) {
+      bestDistSq = dSq;
+      bestCx = cx;
+      bestCz = cz;
+    }
+  }
+
+  const inside = pointInPoly(px, pz, pts);
+  if (inside || bestDistSq < radius * radius) {
+    const d = Math.sqrt(bestDistSq) || 0.001;
+    const dx = px - bestCx;
+    const dz = pz - bestCz;
+    if (inside) {
+      px = bestCx - (dx / d) * radius;
+      pz = bestCz - (dz / d) * radius;
+    } else {
+      const push = radius - d;
+      px += (dx / d) * push;
+      pz += (dz / d) * push;
+    }
+    pos.x = px;
+    pos.z = pz;
+  }
+}
+
 function resolveLayer(layer, statePos, radius, footY) {
+  if (!layer.hasBbox) return;
   let { x: px, z: pz } = statePos;
+  const [lMinX, lMaxX, lMinZ, lMaxZ] = layer.bbox;
+  if (px < lMinX - radius - 2 || px > lMaxX + radius + 2 || pz < lMinZ - radius - 2 || pz > lMaxZ + radius + 2) {
+    return;
+  }
 
   for (const b of layer.boxes) {
     if (footY >= b.maxY - 0.15 || footY + 1.4 <= b.minY) continue;
@@ -186,52 +297,31 @@ function resolveLayer(layer, statePos, radius, footY) {
     }
   }
 
-  for (const poly of layer.polygons) {
-    const [minX, maxX, minZ, maxZ] = poly.bbox;
-    if (px < minX - radius || px > maxX + radius || pz < minZ - radius || pz > maxZ + radius) {
-      continue;
-    }
-    const pts = poly.points;
-    let bestDistSq = Infinity;
-    let bestCx = px;
-    let bestCz = pz;
-    for (let i = 0; i < pts.length; i++) {
-      const [ax, az] = pts[i];
-      const [bx, bz] = pts[(i + 1) % pts.length];
-      const abx = bx - ax;
-      const abz = bz - az;
-      const lenSq = abx * abx + abz * abz;
-      const t = lenSq > 1e-8 ? Math.max(0, Math.min(1, ((px - ax) * abx + (pz - az) * abz) / lenSq)) : 0;
-      const cx = ax + t * abx;
-      const cz = az + t * abz;
-      const dx = px - cx;
-      const dz = pz - cz;
-      const dSq = dx * dx + dz * dz;
-      if (dSq < bestDistSq) {
-        bestDistSq = dSq;
-        bestCx = cx;
-        bestCz = cz;
-      }
-    }
-
-    const inside = pointInPoly(px, pz, pts);
-    if (inside || bestDistSq < radius * radius) {
-      const d = Math.sqrt(bestDistSq) || 0.001;
-      const dx = px - bestCx;
-      const dz = pz - bestCz;
-      if (inside) {
-        px = bestCx - (dx / d) * radius;
-        pz = bestCz - (dz / d) * radius;
-      } else {
-        const push = radius - d;
-        px += (dx / d) * push;
-        pz += (dz / d) * push;
-      }
-    }
-  }
-
   statePos.x = px;
   statePos.z = pz;
+
+  if (layer.polyGrid && layer.polyGrid.size > 0) {
+    const stamp = ++polyQueryStamp;
+    const gx0 = Math.floor((statePos.x - radius) / POLY_GRID_CELL);
+    const gx1 = Math.floor((statePos.x + radius) / POLY_GRID_CELL);
+    const gz0 = Math.floor((statePos.z - radius) / POLY_GRID_CELL);
+    const gz1 = Math.floor((statePos.z + radius) / POLY_GRID_CELL);
+    for (let gx = gx0; gx <= gx1; gx++) {
+      for (let gz = gz0; gz <= gz1; gz++) {
+        const bucket = layer.polyGrid.get(gridKey(gx, gz));
+        if (!bucket) continue;
+        for (const poly of bucket) {
+          if (poly.stamp === stamp) continue;
+          poly.stamp = stamp;
+          resolvePolyEntry(poly, statePos, radius);
+        }
+      }
+    }
+  } else {
+    for (const poly of layer.polygons) {
+      resolvePolyEntry(poly, statePos, radius);
+    }
+  }
 }
 
 export function resolveCollision(x, z, radius = 0.42, footY = 0) {
