@@ -22,6 +22,7 @@
     "sync-inbox": "node scripts/sync-inbox.mjs",
     "game-pack": "node scripts/game-pack.mjs",
     "bump-version": "node scripts/bump-version.mjs",
+    "optimize-models": "python scripts/optimize-models.py",
     "tools": "node tools/studio/server.mjs",
     "tool:studio": "node tools/studio/server.mjs",
     "tool:quests": "node tools/quest-editor/server.mjs",
@@ -33,7 +34,6 @@
     "three": "^0.170.0"
   },
   "devDependencies": {
-    "concurrently": "^8.2.2",
     "vite": "^6.0.0"
   }
 }

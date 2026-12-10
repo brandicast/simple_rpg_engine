@@ -20,6 +20,5 @@
 - **作者**：Christian Ortiz (`Cortiz` / `craftedbygc`)
 - **授權**：MIT License（詳見 [stylized-LICENSE.txt](./stylized-LICENSE.txt)）
 - **收錄檔案**：
-  - `stylized-skydome-presets.ts`（取自 `src/components/skyDome/constants/index.ts`）
-  - `stylized-LICENSE.txt`（取自 `LICENSE`）
+  - `stylized-LICENSE.txt`（取自 `LICENSE`；原始 `constants/index.ts` 調色盤數值已提取至 `src/core/atmosphere.js`）
 - **整合用途**：參考其日出、晴日、夕陽與夜空預設調色盤（如晴天高通透藍天、暖桃紫黃昏 `#be779d` / `#ffd6a6` 與深靛藍夜空 `#020238` / `#093286`）建立 `src/core/atmosphere.js` 中的 `GHIBLI_OIL_KEYFRAMES`，搭配 `src/render/postprocess.js` 的 GPU 4 象限 Kuwahara 油畫筆觸後處理濾鏡共同呈現吉卜力背景美術質感。

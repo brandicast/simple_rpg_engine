@@ -19,6 +19,7 @@ import {
 } from './core/pack-runtime.js';
 import { initMobileViewportSync } from './core/fullscreen.js';
 import { registerPwaServiceWorker } from './core/pwa.js';
+import { hideLoadingPage, showLoadingPage, updateLoadingPage } from './ui/loading-page.js';
 import { renderLandingPage } from './ui/landing-page.js';
 
 registerPwaServiceWorker();
@@ -48,9 +49,18 @@ function navigateToPack(packId) {
 async function bootPack(packId, { showBackToLobby = false } = {}) {
   const hudEl = document.getElementById('hud');
   if (hudEl) {
-    hudEl.innerHTML =
-      '<div class="landing-loading"><div class="landing-loading-card">正在載入遊戲世界...</div></div>';
+    hudEl.innerHTML = '';
   }
+
+  const previewEntry = catalogEntries.find((e) => e.id === packId) || null;
+  const initialHeroId = previewEntry?.defaultPlayerModelId || 'default-hero';
+  showLoadingPage({
+    title: previewEntry?.title || '載入冒險世界',
+    subtitle: previewEntry?.subtitle || '踏上屬於你的 3D 實景探索旅程',
+    status: '讀取遊戲資料包設定...',
+    progress: 12,
+    playerModelId: initialHeroId,
+  });
 
   setLandingAvailable(showBackToLobby);
   const meta = await loadPackMeta(packId);
@@ -61,11 +71,30 @@ async function bootPack(packId, { showBackToLobby = false } = {}) {
     document.title = `${cfg.title} — ${cfg.subtitle}`;
     const appleTitle = document.querySelector('meta[name="apple-mobile-web-app-title"]');
     if (appleTitle) appleTitle.setAttribute('content', cfg.title);
+    updateLoadingPage({
+      title: cfg.title,
+      subtitle: cfg.subtitle,
+      status: '載入世界地圖與角色清單...',
+      progress: 30,
+      playerModelId: cfg.player?.defaultModelId || initialHeroId,
+    });
+  } else {
+    updateLoadingPage({
+      status: '載入世界地圖與角色清單...',
+      progress: 30,
+      playerModelId: initialHeroId,
+    });
   }
 
   const content = await loadPackContent(packId);
   setActivePackContent(content);
-  await import('./main.js');
+  updateLoadingPage({ status: '啟動 3D 繪本渲染引擎...', progress: 52 });
+  try {
+    await import('./main.js');
+  } catch (err) {
+    hideLoadingPage({ immediate: true });
+    throw err;
+  }
 }
 
 const requestedId = readRequestedPackId();

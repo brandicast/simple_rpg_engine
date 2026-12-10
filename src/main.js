@@ -115,6 +115,7 @@ import { getQuestSnapshot, initQuests, reportQuestEvent, resetQuests, subscribeQ
 import { getRelocatedNpcSummary, initNpcDirector } from './systems/npc-director.js';
 import { initTransitLocks } from './systems/transit-locks.js';
 import { createHud } from './ui/hud.js';
+import { hideLoadingPage, showLoadingPage, updateLoadingPage } from './ui/loading-page.js';
 import { createStartOverlay } from './ui/start-overlay.js';
 import { createVictoryOverlay } from './ui/victory-overlay.js';
 
@@ -220,30 +221,69 @@ function lookAtSky() {
 }
 
 async function teleport(x, z, opts = {}) {
-  if (state.currentRoom !== 'world') {
-    exitRoom();
+  const moveDist = Math.hypot(x - state.player.x, z - state.player.z);
+  const showTravelScreen = state.gameStarted && moveDist > 200;
+  const activeHeroId = state.playerModelId || GAME_CONFIG.player?.defaultModelId || 'default-hero';
+  if (showTravelScreen) {
+    showLoadingPage({
+      title: opts.transitionLabel || '前往新的旅程地點',
+      subtitle: GAME_CONFIG.title,
+      status: '載入目的地街道與地標中...',
+      progress: 22,
+      playerModelId: activeHeroId,
+    });
   }
-  closeDialog();
-  state.camera.override = null;
-  if (typeof mainScene.ensureZonesNear === 'function') {
-    await mainScene.ensureZonesNear(x, z);
+  try {
+    if (state.currentRoom !== 'world') {
+      exitRoom();
+    }
+    closeDialog();
+    state.camera.override = null;
+    if (typeof mainScene.ensureZonesNear === 'function') {
+      await mainScene.ensureZonesNear(x, z);
+    }
+    state.player.x = x;
+    state.player.z = z;
+    state.player.y = getActiveHeightAt(x, z, 0);
+    state.player.vy = 0;
+    state.player.grounded = true;
+    state.currentZone = getActiveZoneAt(x, z) || state.currentZone;
+    snapFollowCamera();
+    resetNpcHighDetailQueueForLocation(x, z, 'world');
+
+    if (showTravelScreen) {
+      updateLoadingPage({ status: '喚醒目的地旅人與街坊角色中...', progress: 55 });
+      await preloadNearbyNpcs(x, z, {
+        radius: 95,
+        roomId: 'world',
+        timeoutMs: 14000,
+        onProgress: ({ loaded, total }) => {
+          const pct = total > 0 ? Math.round(55 + (loaded / total) * 41) : 95;
+          updateLoadingPage({
+            status: total > 0 ? `喚醒目的地旅人中 (${loaded}/${total})...` : '準備抵達目的地...',
+            progress: pct,
+          });
+        },
+      });
+      updateLoadingPage({ status: '已抵達目的地，祝旅途愉快…', progress: 100 });
+      renderActiveScene(getActiveScene());
+    } else {
+      preloadNearbyNpcs(x, z, {
+        radius: 95,
+        roomId: 'world',
+        timeoutMs: 25000,
+      });
+    }
+
+    if (opts.transitionLabel) {
+      hud?.showTransition(opts.transitionLabel);
+    }
+    saveNow(true);
+  } finally {
+    if (showTravelScreen) {
+      hideLoadingPage();
+    }
   }
-  state.player.x = x;
-  state.player.z = z;
-  state.player.y = getActiveHeightAt(x, z, 0);
-  state.player.vy = 0;
-  state.player.grounded = true;
-  if (opts.transitionLabel) {
-    hud?.showTransition(opts.transitionLabel);
-  }
-  snapFollowCamera();
-  resetNpcHighDetailQueueForLocation(x, z, 'world');
-  preloadNearbyNpcs(x, z, {
-    radius: 95,
-    roomId: 'world',
-    timeoutMs: 25000,
-  });
-  saveNow(true);
 }
 
 async function teleportZone(zoneId) {
@@ -329,53 +369,70 @@ function saveNow(force = false) {
   );
 }
 
-async function preloadTargetNpcs(x, z, roomId = 'world', setStatus = null, { timeoutMs = 10000 } = {}) {
+async function preloadTargetNpcs(x, z, roomId = 'world', setStatus = null, { timeoutMs = 22000 } = {}) {
   await preloadNearbyNpcs(x, z, {
     radius: 95,
     roomId: roomId || 'world',
     timeoutMs,
     onProgress: ({ loaded, total }) => {
+      const msg = total > 0 ? `喚醒附近旅人與街坊中 (${loaded}/${total})...` : '準備進入世界...';
       if (total > 0 && typeof setStatus === 'function') {
         setStatus(`載入角色模型中 (${loaded}/${total})...`);
       }
+      const pct = total > 0 ? Math.round(48 + (loaded / total) * 48) : 95;
+      updateLoadingPage({ status: msg, progress: pct });
     },
   });
 }
 
 async function startNewGame(_arg, { setStatus } = {}) {
-  if (state.currentRoom !== 'world') {
-    exitRoom();
-  }
-  closeDialog();
-  state.celebrating = false;
-  state.camera.override = null;
   const startPos = getStartPosition();
   const sx = Number(startPos.x) || 0;
   const sz = Number(startPos.z) || 0;
   const syaw = Number.isFinite(Number(startPos.yaw)) ? Number(startPos.yaw) : Math.PI;
-  setStatus?.('載入場景中...');
-  if (typeof mainScene.ensureZonesNear === 'function') {
-    await mainScene.ensureZonesNear(sx, sz);
+  showLoadingPage({
+    title: GAME_CONFIG.title,
+    subtitle: startPos.zoneName || GAME_CONFIG.subtitle,
+    status: '載入實景街道與地形中...',
+    progress: 22,
+    playerModelId: state.playerModelId || GAME_CONFIG.player?.defaultModelId || 'default-hero',
+  });
+  try {
+    if (state.currentRoom !== 'world') {
+      exitRoom();
+    }
+    closeDialog();
+    state.celebrating = false;
+    state.camera.override = null;
+    setStatus?.('載入場景中...');
+    if (typeof mainScene.ensureZonesNear === 'function') {
+      await mainScene.ensureZonesNear(sx, sz);
+    }
+    if (startPos.roomId && startPos.roomId !== 'world' && getRoom(startPos.roomId)) {
+      enterRoom(startPos.roomId, { targetFloor: startPos.floor || 1 });
+    } else {
+      state.player.x = sx;
+      state.player.z = sz;
+      state.player.y = getActiveHeightAt(sx, sz, Number(startPos.y) || 0);
+      state.player.yaw = syaw;
+      state.player.vy = 0;
+      state.player.grounded = true;
+      state.currentZone = getActiveZoneAt(sx, sz) || startPos.zoneName || state.currentZone;
+    }
+    updateLoadingPage({ status: '喚醒附近旅人與街坊角色中...', progress: 48 });
+    resetNpcHighDetailQueueForLocation(state.player.x, state.player.z, state.currentRoom);
+    await preloadTargetNpcs(state.player.x, state.player.z, state.currentRoom, setStatus);
+    resetCamera();
+    suppressAutoNpcNear(state.player.x, state.player.z);
+    state.gameStarted = true;
+    saveNow(true);
+    snapFollowCamera();
+    renderActiveScene(getActiveScene());
+    updateLoadingPage({ status: '旅程即將展開…', progress: 100 });
+    hud?.showTransition(`歡迎來到${GAME_CONFIG.title}｜${state.currentZone || startPos.zoneName || ''}`);
+  } finally {
+    hideLoadingPage();
   }
-  if (startPos.roomId && startPos.roomId !== 'world' && getRoom(startPos.roomId)) {
-    enterRoom(startPos.roomId, { targetFloor: startPos.floor || 1 });
-  } else {
-    state.player.x = sx;
-    state.player.z = sz;
-    state.player.y = getActiveHeightAt(sx, sz, Number(startPos.y) || 0);
-    state.player.yaw = syaw;
-    state.player.vy = 0;
-    state.player.grounded = true;
-    state.currentZone = getActiveZoneAt(sx, sz) || startPos.zoneName || state.currentZone;
-  }
-  resetNpcHighDetailQueueForLocation(state.player.x, state.player.z, state.currentRoom);
-  await preloadTargetNpcs(state.player.x, state.player.z, state.currentRoom, setStatus);
-  resetCamera();
-  suppressAutoNpcNear(state.player.x, state.player.z);
-  state.gameStarted = true;
-  saveNow(true);
-  snapFollowCamera();
-  hud?.showTransition(`歡迎來到${GAME_CONFIG.title}｜${state.currentZone || startPos.zoneName || ''}`);
 }
 
 async function restartGame(_arg, opts = {}) {
@@ -394,10 +451,6 @@ async function restartGame(_arg, opts = {}) {
 }
 
 async function continueGame(saved, { setStatus } = {}) {
-  closeDialog();
-  if (isGodModeUri() && !hasExplicitPlayerModelPreference() && saved?.player?.modelId) {
-    setPlayerModelPreference(saved.player.modelId, { persist: false });
-  }
   const startPos = getStartPosition();
   const rawTx = Number.isFinite(Number(saved?.player?.x)) ? Number(saved.player.x) : Number(startPos.x) || 0;
   const rawTz = Number.isFinite(Number(saved?.player?.z)) ? Number(saved.player.z) : Number(startPos.z) || 0;
@@ -405,52 +458,71 @@ async function continueGame(saved, { setStatus } = {}) {
   const tx = clampedSave.x;
   const tz = clampedSave.z;
 
-  setStatus?.('載入場景中...');
-  if (typeof mainScene.ensureZonesNear === 'function') {
-    await mainScene.ensureZonesNear(tx, tz);
-  }
-
-  if (saved?.currentRoom && saved.currentRoom !== 'world' && getRoom(saved.currentRoom)) {
-    enterRoom(saved.currentRoom, { targetFloor: saved.currentFloor || 1 });
-  } else {
-    if (state.currentRoom !== 'world') {
-      exitRoom();
+  showLoadingPage({
+    title: GAME_CONFIG.title,
+    subtitle: saved?.currentZone || startPos.zoneName || GAME_CONFIG.subtitle,
+    status: '重溫旅途與載入實景街道中...',
+    progress: 22,
+    playerModelId: state.playerModelId || GAME_CONFIG.player?.defaultModelId || 'default-hero',
+  });
+  try {
+    closeDialog();
+    if (isGodModeUri() && !hasExplicitPlayerModelPreference() && saved?.player?.modelId) {
+      setPlayerModelPreference(saved.player.modelId, { persist: false });
     }
-    state.player.x = tx;
-    state.player.z = tz;
-    state.player.y = getActiveHeightAt(tx, tz, 0);
-    state.player.yaw = Number.isFinite(Number(saved?.player?.yaw))
-      ? Number(saved.player.yaw)
-      : Number(startPos.yaw ?? Math.PI);
-    state.player.vy = 0;
-    state.player.grounded = true;
-    state.currentZone = getActiveZoneAt(tx, tz);
+
+    setStatus?.('載入場景中...');
+    if (typeof mainScene.ensureZonesNear === 'function') {
+      await mainScene.ensureZonesNear(tx, tz);
+    }
+
+    if (saved?.currentRoom && saved.currentRoom !== 'world' && getRoom(saved.currentRoom)) {
+      enterRoom(saved.currentRoom, { targetFloor: saved.currentFloor || 1 });
+    } else {
+      if (state.currentRoom !== 'world') {
+        exitRoom();
+      }
+      state.player.x = tx;
+      state.player.z = tz;
+      state.player.y = getActiveHeightAt(tx, tz, 0);
+      state.player.yaw = Number.isFinite(Number(saved?.player?.yaw))
+        ? Number(saved.player.yaw)
+        : Number(startPos.yaw ?? Math.PI);
+      state.player.vy = 0;
+      state.player.grounded = true;
+      state.currentZone = getActiveZoneAt(tx, tz);
+    }
+
+    updateLoadingPage({ status: '喚醒附近旅人與街坊角色中...', progress: 48 });
+    resetNpcHighDetailQueueForLocation(state.player.x, state.player.z, state.currentRoom);
+    await preloadTargetNpcs(state.player.x, state.player.z, state.currentRoom, setStatus);
+
+    const defaultCam = getDefaultCameraConfig();
+    state.camera.override = null;
+    state.camera.yaw = Number.isFinite(Number(saved?.camera?.yaw))
+      ? Number(saved.camera.yaw)
+      : Number(defaultCam.yaw || 0);
+    state.camera.pitch = Number.isFinite(Number(saved?.camera?.pitch))
+      ? Number(saved.camera.pitch)
+      : state.currentRoom === 'world'
+        ? Number(defaultCam.pitch ?? 0.4)
+        : 0.24;
+    state.camera.distance = Number.isFinite(Number(saved?.camera?.distance))
+      ? Number(saved.camera.distance)
+      : state.currentRoom === 'world'
+        ? Number(defaultCam.distance ?? 13.5)
+        : 5.2;
+
+    suppressAutoNpcNear(state.player.x, state.player.z);
+    state.gameStarted = true;
+    saveNow(true);
+    snapFollowCamera();
+    renderActiveScene(getActiveScene());
+    updateLoadingPage({ status: '歡迎回到旅程…', progress: 100 });
+    hud?.showTransition(`歡迎回來｜${saved?.currentZone || state.currentZone || '繼續探索'}`);
+  } finally {
+    hideLoadingPage();
   }
-
-  resetNpcHighDetailQueueForLocation(state.player.x, state.player.z, state.currentRoom);
-  await preloadTargetNpcs(state.player.x, state.player.z, state.currentRoom, setStatus);
-
-  const defaultCam = getDefaultCameraConfig();
-  state.camera.override = null;
-  state.camera.yaw = Number.isFinite(Number(saved?.camera?.yaw))
-    ? Number(saved.camera.yaw)
-    : Number(defaultCam.yaw || 0);
-  state.camera.pitch = Number.isFinite(Number(saved?.camera?.pitch))
-    ? Number(saved.camera.pitch)
-    : state.currentRoom === 'world'
-      ? Number(defaultCam.pitch ?? 0.4)
-      : 0.24;
-  state.camera.distance = Number.isFinite(Number(saved?.camera?.distance))
-    ? Number(saved.camera.distance)
-    : state.currentRoom === 'world'
-      ? Number(defaultCam.distance ?? 13.5)
-      : 5.2;
-
-  suppressAutoNpcNear(state.player.x, state.player.z);
-  state.gameStarted = true;
-  saveNow(true);
-  snapFollowCamera();
-  hud?.showTransition(`歡迎回來｜${saved?.currentZone || state.currentZone || '繼續探索'}`);
 }
 
 let pickingBuilding = false;
@@ -910,13 +982,27 @@ const initRoomId =
       ? initialStartPos.roomId
       : 'world';
 
-mainScene.ensureZonesNear?.(clampedInit.x, clampedInit.z).finally(() => {
+updateLoadingPage({
+  title: GAME_CONFIG.title,
+  subtitle: GAME_CONFIG.subtitle,
+  status: '建置實景街道與地形中...',
+  progress: 74,
+  playerModelId: state.playerModelId || GAME_CONFIG.player?.defaultModelId || 'default-hero',
+});
+
+Promise.resolve(mainScene.ensureZonesNear?.(clampedInit.x, clampedInit.z)).finally(() => {
   snapFollowCamera();
   lastTime = performance.now();
   requestAnimationFrame(animate);
   preloadNearbyNpcs(clampedInit.x, clampedInit.z, {
     radius: 95,
     roomId: initRoomId,
-    timeoutMs: 30000,
+    timeoutMs: 40000,
   });
+  updateLoadingPage({ status: '世界已就緒，準備啟程…', progress: 100 });
+  setTimeout(() => {
+    if (!state.gameStarted) {
+      hideLoadingPage();
+    }
+  }, 220);
 });

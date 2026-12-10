@@ -1,8 +1,8 @@
 {
-  "version": "v2026.12.10-r04+ipad-npc-teleport-fix",
-  "shortVersion": "v2026.12.10-r04",
+  "version": "v2026.12.10-r07+shinkai-loading-and-cleanup",
+  "shortVersion": "v2026.12.10-r07",
   "date": "2026-12-10",
-  "revision": 4,
-  "tag": "ipad-npc-teleport-fix",
-  "summary": "修正 iPad 存檔／跨區傳送 NPC 佇列飢餓與誤卸載、遠端冷載暫時佔位無縫升級與 Safari 快取配額保護"
+  "revision": 7,
+  "tag": "shinkai-loading-and-cleanup",
+  "summary": "改為原創新海誠風格不透明 Loading Page（含對應遊戲包主角與進度條）並瘦身清理重複檔案與廢棄樣式"
 }

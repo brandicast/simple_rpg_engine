@@ -920,7 +920,7 @@ body.mobile-mode .choice-sub {
   }
 }
 
-/* 開場遊戲開始／繼續對話框 */
+/* 開場遊戲開始／繼續對話框（採新海誠不透明暮色晴空背景，進場前不透出未完場景） */
 .start-overlay {
   position: fixed;
   inset: 0;
@@ -929,8 +929,7 @@ body.mobile-mode .choice-sub {
   align-items: center;
   justify-content: center;
   padding: 18px;
-  background: rgba(24, 30, 58, 0.45);
-  backdrop-filter: blur(5px);
+  background: linear-gradient(180deg, #1a3c82 0%, #3775c8 38%, #85bee9 70%, #f8cfa3 100%);
   pointer-events: auto;
 }
 
@@ -1060,49 +1059,6 @@ body.mobile-mode .choice-sub {
   display: flex;
   justify-content: space-between;
   gap: 10px;
-}
-
-.start-customize-box {
-  background: #f5f9ff;
-  border: 2px solid #2a2c4a;
-  border-radius: 12px;
-  padding: 9px 11px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.start-customize-title {
-  font-size: 11.5px;
-  font-weight: 900;
-  color: #1f3c8f;
-}
-
-.start-customize-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.start-customize-field {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  font-size: 11px;
-  font-weight: 700;
-  color: #32395c;
-}
-
-.start-customize-field .hud-select {
-  width: 100%;
-  font-size: 12px;
-  padding: 5px 8px;
-}
-
-@media (max-width: 460px) {
-  .start-customize-grid {
-    grid-template-columns: 1fr;
-  }
 }
 
 .start-actions {
@@ -1290,7 +1246,6 @@ body.god-mode .hud-quest-panel {
   flex-shrink: 0;
 }
 
-.quest-edit-btn,
 .quest-toggle-btn {
   font-size: 11px;
   padding: 3px 7px;
@@ -1350,10 +1305,6 @@ body.god-mode .hud-quest-panel {
 
 .quest-tab.active {
   background: #ffb627;
-}
-
-.quest-tab.has-new:not(.active) {
-  background: #e5fbf6;
 }
 
 .quest-list {
@@ -1479,11 +1430,6 @@ body.god-mode .hud-quest-panel {
   border: 1px solid rgba(42, 44, 74, 0.35);
   border-radius: 6px;
   padding: 2px 6px;
-}
-
-.quest-accept-btn {
-  font-size: 11px;
-  padding: 3px 9px;
 }
 
 .quest-empty {
@@ -2142,24 +2088,6 @@ body.mobile-landscape .start-btn {
   font-size: 14px;
 }
 
-body.mobile-landscape .start-customize-box {
-  padding: 6px 9px;
-  gap: 4px;
-}
-
-body.mobile-landscape .start-customize-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
-}
-
-body.mobile-landscape .start-customize-title {
-  font-size: 10.5px;
-}
-
-body.mobile-landscape .start-customize-field {
-  font-size: 10px;
-}
-
 /* 全任務通關主角歡呼畫面 */
 .victory-overlay {
   position: fixed;
@@ -2362,44 +2290,50 @@ body.mobile-landscape .victory-desc {
   z-index: 45;
   pointer-events: auto;
   overflow-y: auto;
-  padding: 28px 20px;
-  background: linear-gradient(180deg, #9dd4f5 0%, #d4edf9 52%, #e8f5e9 100%);
+  padding: 32px 24px;
+  background: linear-gradient(180deg, #87c7ee 0%, #c8e9fa 48%, #f7e9d2 100%);
   display: flex;
-  justify-content: center;
-  align-items: flex-start;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
 }
 
 .landing-shell {
-  width: min(920px, 100%);
+  width: min(1040px, 100%);
+  margin: auto;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  align-items: center;
+  gap: 22px;
 }
 
 .landing-header {
-  background: rgba(255, 252, 244, 0.96);
+  width: min(760px, 100%);
+  background: rgba(255, 252, 244, 0.97);
   border: 3px solid #2a2c4a;
-  border-radius: 18px;
-  padding: 18px 22px;
+  border-radius: 22px;
+  padding: 24px 28px;
   color: #232a4d;
-  box-shadow: 0 10px 26px rgba(24, 30, 58, 0.2), 0 4px 0 #2a2c4a;
+  box-shadow: 0 12px 30px rgba(24, 30, 58, 0.2), 0 4px 0 #2a2c4a;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
 }
 
 .landing-header-row {
   display: flex;
-  justify-content: space-between;
+  justify-content: center;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   flex-wrap: wrap;
 }
 
 .landing-version-pill {
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 800;
-  padding: 3px 10px;
+  padding: 3px 11px;
   border-radius: 999px;
   border: 1.5px solid #2a2c4a;
   background: #ffffff;
@@ -2407,20 +2341,22 @@ body.mobile-landscape .victory-desc {
 }
 
 .landing-title {
-  margin: 0;
-  font-size: 26px;
+  margin: 2px 0 0;
+  font-size: clamp(26px, 3.6vw, 38px);
   font-weight: 900;
-  line-height: 1.25;
+  line-height: 1.22;
 }
 
 .landing-subtitle {
   margin: 0;
-  font-size: 14px;
-  line-height: 1.5;
-  opacity: 0.88;
+  font-size: clamp(14px, 1.8vw, 16px);
+  line-height: 1.55;
+  opacity: 0.9;
+  max-width: 600px;
 }
 
 .landing-pwa-banner {
+  width: min(760px, 100%);
   display: flex;
   align-items: center;
   gap: 18px;
@@ -2526,13 +2462,23 @@ body.mobile-landscape .victory-desc {
 @media (max-width: 600px) {
   .landing-pwa-banner {
     flex-direction: column;
-    align-items: flex-start;
+    align-items: center;
+    text-align: center;
     gap: 12px;
     padding: 14px 16px;
   }
   .landing-pwa-icon-wrap {
     flex-direction: row;
     gap: 10px;
+  }
+  .landing-pwa-body {
+    align-items: center;
+  }
+  .landing-pwa-badge {
+    align-self: center;
+  }
+  .landing-pwa-steps {
+    justify-content: center;
   }
   .landing-pwa-icon {
     width: 58px;
@@ -2545,44 +2491,62 @@ body.mobile-landscape .victory-desc {
 }
 
 .landing-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 14px;
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: stretch;
+  gap: 22px;
 }
 
 .landing-card {
   cursor: pointer;
-  background: rgba(255, 252, 244, 0.96);
+  background: rgba(255, 252, 244, 0.98);
   border: 3px solid #2a2c4a;
-  border-radius: 16px;
-  padding: 16px 18px;
+  border-radius: 22px;
+  padding: 26px 28px;
   color: #232a4d;
-  box-shadow: 0 8px 20px rgba(24, 30, 58, 0.16), 0 4px 0 #2a2c4a;
+  box-shadow: 0 12px 28px rgba(24, 30, 58, 0.18), 0 5px 0 #2a2c4a;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  transition: transform 0.14s ease, box-shadow 0.14s ease;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+
+.landing-grid.landing-grid--single .landing-card {
+  width: min(720px, 100%);
+  padding: 32px 36px;
+  gap: 14px;
+}
+
+.landing-grid.landing-grid--multi .landing-card {
+  flex: 1 1 360px;
+  max-width: 480px;
+  min-width: min(300px, 100%);
 }
 
 .landing-card:hover,
 .landing-card:focus-visible {
-  transform: translateY(-2px);
-  box-shadow: 0 12px 26px rgba(24, 30, 58, 0.24), 0 5px 0 #2a2c4a;
+  transform: translateY(-3px);
+  background: #ffffff;
+  box-shadow: 0 16px 34px rgba(24, 30, 58, 0.24), 0 6px 0 #2a2c4a;
   outline: none;
 }
 
 .landing-card-top {
   display: flex;
-  justify-content: space-between;
+  justify-content: center;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   flex-wrap: wrap;
 }
 
 .landing-save-pill {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 800;
-  padding: 2px 9px;
+  padding: 3px 11px;
   border-radius: 999px;
   border: 1.5px solid #2a2c4a;
   background: #eef4ff;
@@ -2595,83 +2559,145 @@ body.mobile-landscape .victory-desc {
 }
 
 .landing-card-title {
-  margin: 2px 0 0;
-  font-size: 20px;
+  margin: 4px 0 0;
+  font-size: clamp(24px, 2.8vw, 30px);
   font-weight: 900;
+  line-height: 1.24;
+}
+
+.landing-grid.landing-grid--single .landing-card-title {
+  font-size: clamp(26px, 3.2vw, 34px);
 }
 
 .landing-card-subtitle {
-  font-size: 12.5px;
+  font-size: 14.5px;
   font-weight: 800;
-  opacity: 0.78;
+  opacity: 0.8;
+}
+
+.landing-grid.landing-grid--single .landing-card-subtitle {
+  font-size: 15.5px;
 }
 
 .landing-card-desc {
   margin: 0;
-  font-size: 13px;
-  line-height: 1.5;
-  opacity: 0.9;
+  font-size: 14.5px;
+  line-height: 1.65;
+  opacity: 0.92;
+  max-width: 580px;
   flex: 1 1 auto;
 }
 
-.landing-card-foot {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  padding-top: 8px;
-  border-top: 1.5px dashed rgba(42, 44, 74, 0.22);
-  flex-wrap: wrap;
+.landing-grid.landing-grid--single .landing-card-desc {
+  font-size: 15.5px;
 }
 
-.landing-card-meta {
-  font-size: 11.5px;
-  font-weight: 700;
-  opacity: 0.78;
+.landing-card-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.landing-card-chip {
+  font-size: 12.5px;
+  font-weight: 800;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(42, 44, 74, 0.35);
+  background: #f5f7fb;
+  color: #232a4d;
+}
+
+.landing-card-foot {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding-top: 14px;
+  margin-top: 4px;
+  border-top: 1.5px dashed rgba(42, 44, 74, 0.22);
 }
 
 .landing-enter-btn {
-  font-size: 12.5px;
-  font-weight: 900;
-  padding: 5px 12px;
-  border-radius: 9px;
-  border: 2px solid #2a2c4a;
-  background: #4ecdc4;
-  color: #132a2e;
-}
-
-.landing-loading {
-  position: fixed;
-  inset: 0;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: rgba(207, 232, 247, 0.85);
+  min-width: 220px;
+  font-size: 15.5px;
+  font-weight: 900;
+  padding: 11px 26px;
+  border-radius: 14px;
+  border: 2.5px solid #2a2c4a;
+  background: #4ecdc4;
+  color: #132a2e;
+  box-shadow: 0 3px 0 #2a2c4a;
 }
 
-.landing-loading-card,
+.landing-grid.landing-grid--single .landing-enter-btn {
+  min-width: 248px;
+  font-size: 16.5px;
+  padding: 13px 30px;
+}
+
 .landing-empty {
   background: rgba(255, 252, 244, 0.96);
   border: 2.5px solid #2a2c4a;
-  border-radius: 14px;
-  padding: 16px 22px;
+  border-radius: 16px;
+  padding: 18px 24px;
   font-size: 15px;
   font-weight: 900;
   color: #232a4d;
+  text-align: center;
+}
+
+@media (max-width: 640px) {
+  .landing-overlay {
+    padding: 18px 14px;
+  }
+  .landing-header {
+    padding: 18px 16px;
+    border-radius: 18px;
+  }
+  .landing-grid.landing-grid--single .landing-card,
+  .landing-card {
+    padding: 22px 18px;
+    border-radius: 18px;
+  }
+  .landing-enter-btn,
+  .landing-grid.landing-grid--single .landing-enter-btn {
+    width: 100%;
+    min-width: 0;
+  }
 }
 
 body.mobile-landscape .landing-overlay {
   position: absolute;
-  padding: calc(12px + var(--stage-safe-top, 0px)) calc(14px + var(--stage-safe-right, 0px))
-    calc(12px + var(--stage-safe-bottom, 0px)) calc(14px + var(--stage-safe-left, 0px));
+  padding: calc(16px + var(--stage-safe-top, 0px)) calc(20px + var(--stage-safe-right, 0px))
+    calc(16px + var(--stage-safe-bottom, 0px)) calc(20px + var(--stage-safe-left, 0px));
+}
+
+body.mobile-landscape .landing-shell {
+  gap: 16px;
+}
+
+body.mobile-landscape .landing-header {
+  padding: 16px 22px;
 }
 
 body.mobile-landscape .landing-title {
-  font-size: 20px;
+  font-size: 24px;
+}
+
+body.mobile-landscape .landing-grid.landing-grid--single .landing-card {
+  padding: 24px 28px;
+  gap: 11px;
 }
 
 body.mobile-landscape .landing-pwa-banner {
-  padding: 12px 15px;
+  padding: 13px 16px;
   gap: 14px;
 }
 
@@ -2694,12 +2720,250 @@ body.mobile-landscape .landing-pwa-step {
   padding: 4px 10px;
 }
 
+/* 新海誠晴空風格全遮罩不透明 Loading Page */
+.shinkai-loading-page {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 28px 24px;
+  overflow: hidden;
+  opacity: 1;
+  background: linear-gradient(180deg, #142e6c 0%, #2a62b8 28%, #5ba2e6 58%, #f7bf8b 84%, #fff2c4 100%);
+  color: #f4f8ff;
+  pointer-events: auto;
+  user-select: none;
+  transition: opacity 0.42s ease;
+}
+
+.shinkai-loading-page.is-hiding {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.shinkai-loading-backdrop {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.shinkai-loading-scene {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.shinkai-hero-bob {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: shinkai-hero-breathe 3.2s ease-in-out infinite;
+}
+
+@keyframes shinkai-hero-breathe {
+  0%,
+  100% {
+    transform: translateY(0px) scaleY(1);
+  }
+  50% {
+    transform: translateY(-2.5px) scaleY(1.015);
+  }
+}
+
+.shinkai-loading-motes {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.shinkai-mote {
+  position: absolute;
+  bottom: 14%;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fffdf2 0%, rgba(255, 232, 166, 0.32) 70%, transparent 100%);
+  box-shadow: 0 0 12px rgba(255, 244, 198, 0.9);
+  opacity: 0;
+  animation: shinkai-mote-drift 8s linear infinite;
+}
+
+@keyframes shinkai-mote-drift {
+  0% {
+    transform: translateY(0) translateX(0) scale(0.6);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.8;
+  }
+  80% {
+    opacity: 0.52;
+  }
+  100% {
+    transform: translateY(-66vh) translateX(34px) scale(1.1);
+    opacity: 0;
+  }
+}
+
+.shinkai-loading-card {
+  position: relative;
+  z-index: 2;
+  width: min(560px, 100%);
+  padding: 28px 32px;
+  border-radius: 22px;
+  background: linear-gradient(180deg, rgba(20, 38, 82, 0.78) 0%, rgba(16, 29, 64, 0.86) 100%);
+  border: 2px solid rgba(255, 240, 198, 0.5);
+  box-shadow: 0 22px 58px rgba(15, 26, 58, 0.45), inset 0 1px 0 rgba(255, 250, 230, 0.25);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+}
+
+.shinkai-loading-star {
+  width: 34px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 2px;
+}
+
+.shinkai-loading-star span {
+  display: block;
+  width: 18px;
+  height: 18px;
+  background: radial-gradient(circle, #ffffff 0%, #ffe69c 65%, #79b8ff 100%);
+  clip-path: polygon(50% 0%, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0% 50%, 38% 38%);
+  box-shadow: 0 0 18px rgba(255, 238, 178, 0.95);
+  animation: shinkai-star-pulse 2.6s ease-in-out infinite;
+}
+
+@keyframes shinkai-star-pulse {
+  0%,
+  100% {
+    transform: scale(0.92) rotate(0deg);
+    opacity: 0.88;
+  }
+  50% {
+    transform: scale(1.12) rotate(12deg);
+    opacity: 1;
+  }
+}
+
+.shinkai-loading-title {
+  margin: 0;
+  font-family: 'M PLUS Rounded 1c', 'Noto Serif TC', 'Noto Sans TC', serif;
+  font-size: clamp(24px, 3.6vw, 34px);
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: #ffffff;
+  text-shadow: 0 3px 16px rgba(14, 29, 68, 0.72);
+}
+
+.shinkai-loading-subtitle {
+  margin: 0;
+  font-size: clamp(13px, 1.8vw, 15px);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #cde6ff;
+  opacity: 0.95;
+}
+
+.shinkai-loading-track {
+  width: 100%;
+  height: 12px;
+  margin-top: 8px;
+  border-radius: 999px;
+  background: rgba(154, 206, 255, 0.18);
+  border: 1.5px solid rgba(255, 236, 178, 0.48);
+  overflow: hidden;
+  box-shadow: inset 0 2px 5px rgba(10, 20, 48, 0.55);
+}
+
+.shinkai-loading-fill {
+  position: relative;
+  height: 100%;
+  width: 8%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #3c8ce7 0%, #64c8ff 46%, #ffd47d 86%, #fff9db 100%);
+  box-shadow: 0 0 14px rgba(142, 214, 255, 0.8);
+  transition: width 0.3s ease;
+  overflow: hidden;
+}
+
+.shinkai-loading-fill::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.55) 50%, transparent 100%);
+  transform: translateX(-100%);
+  animation: shinkai-bar-shimmer 1.8s ease-in-out infinite;
+}
+
+@keyframes shinkai-bar-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(180%);
+  }
+}
+
+.shinkai-loading-meta {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #e6f2ff;
+  letter-spacing: 0.03em;
+}
+
+.shinkai-loading-status {
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shinkai-loading-pct {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+  color: #ffe8a6;
+}
+
+.shinkai-loading-version {
+  position: absolute;
+  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: rgba(232, 244, 255, 0.78);
+}
+
+@media (max-width: 600px) {
+  .shinkai-loading-card {
+    padding: 22px 20px;
+    border-radius: 18px;
+  }
+}
+
 .pwa-update-toast {
   position: fixed;
   top: calc(16px + env(safe-area-inset-top, 0px));
   left: 50%;
   transform: translateX(-50%);
-  z-index: 60;
+  z-index: 110;
   padding: 9px 18px;
   border-radius: 999px;
   border: 2.5px solid #2a2c4a;

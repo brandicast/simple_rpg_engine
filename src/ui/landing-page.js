@@ -80,17 +80,22 @@ export function renderLandingPage(
     `
     : '';
 
+  const gridClass = entries.length === 1 ? 'landing-grid landing-grid--single' : 'landing-grid landing-grid--multi';
+
   const cardsHtml = entries
     .map((entry) => {
       const saveInfo = readPackSaveBadge(entry.saveNamespace, entry.questCount);
-      const metaParts = [entry.startZone ? `起點：${entry.startZone}` : ''];
+      const chips = [entry.startZone ? `起點：${entry.startZone}` : ''];
       if (!entry.isStandalone) {
-        metaParts.push(`任務 ${entry.questCount}`);
-        metaParts.push(`NPC ${entry.npcCount}`);
+        chips.push(`任務 ${entry.questCount}`);
+        chips.push(`NPC ${entry.npcCount}`);
       } else {
-        metaParts.push('純引擎參考模式');
+        chips.push('純引擎參考模式');
       }
-      const metaLine = metaParts.filter(Boolean).join(' ・ ');
+      const chipsHtml = chips
+        .filter(Boolean)
+        .map((c) => `<span class="landing-card-chip">${escapeHtml(c)}</span>`)
+        .join('');
 
       return `
         <article class="landing-card" data-pack-id="${escapeHtml(entry.id)}" tabindex="0" role="button" aria-label="進入 ${escapeHtml(entry.title)}">
@@ -101,8 +106,8 @@ export function renderLandingPage(
           <h2 class="landing-card-title">${escapeHtml(entry.title)}</h2>
           <div class="landing-card-subtitle">${escapeHtml(entry.subtitle)}</div>
           <p class="landing-card-desc">${escapeHtml(entry.description)}</p>
+          <div class="landing-card-chips">${chipsHtml}</div>
           <div class="landing-card-foot">
-            <span class="landing-card-meta">${escapeHtml(metaLine)}</span>
             <span class="landing-enter-btn">${saveInfo.hasSave ? '繼續／進入遊戲 →' : '進入遊戲 →'}</span>
           </div>
         </article>
@@ -121,11 +126,11 @@ export function renderLandingPage(
         <p class="landing-subtitle">${escapeHtml(subtitle)}</p>
       </header>
 
-      ${pwaBannerHtml}
-
-      <div class="landing-grid">
+      <div class="${gridClass}">
         ${cardsHtml || '<div class="landing-empty">目前尚未在 game-packs/packs.json 啟用任何遊戲資料包。</div>'}
       </div>
+
+      ${pwaBannerHtml}
     </div>
   `;
 

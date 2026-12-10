@@ -4,13 +4,34 @@
  * 每次修改可執行 `npm run bump-version -- <tag> "<摘要>"` 自動依當日日期遞增修訂次數
  */
 export const APP_VERSION = {
-  "version": "v2026.12.10-r04+ipad-npc-teleport-fix",
-  "shortVersion": "v2026.12.10-r04",
+  "version": "v2026.12.10-r07+shinkai-loading-and-cleanup",
+  "shortVersion": "v2026.12.10-r07",
   "date": "2026-12-10",
-  "revision": 4,
-  "tag": "ipad-npc-teleport-fix",
-  "summary": "修正 iPad 存檔／跨區傳送 NPC 佇列飢餓與誤卸載、遠端冷載暫時佔位無縫升級與 Safari 快取配額保護",
+  "revision": 7,
+  "tag": "shinkai-loading-and-cleanup",
+  "summary": "改為原創新海誠風格不透明 Loading Page（含對應遊戲包主角與進度條）並瘦身清理重複檔案與廢棄樣式",
   "history": [
+    {
+      "version": "v2026.12.10-r07+shinkai-loading-and-cleanup",
+      "date": "2026-12-10",
+      "revision": 7,
+      "tag": "shinkai-loading-and-cleanup",
+      "summary": "改為原創新海誠風格不透明 Loading Page（含對應遊戲包主角與進度條）並瘦身清理重複檔案與廢棄樣式"
+    },
+    {
+      "version": "v2026.12.10-r06+compress-vrm-glb-models",
+      "date": "2026-12-10",
+      "revision": 6,
+      "tag": "compress-vrm-glb-models",
+      "summary": "壓縮 VRM/GLB 內嵌貼圖並精簡未使用表情 morph targets，冷載體積大幅縮減並升級 SW 模型快取至 v2"
+    },
+    {
+      "version": "v2026.12.10-r05+journey-loading-landing-redesign",
+      "date": "2026-12-10",
+      "revision": 5,
+      "tag": "journey-loading-landing-redesign",
+      "summary": "新增 Journey 風格不透明 Loading Page、重設計置中放大遊戲大廳、PWA 更新返回大廳與延長慢速 Wi-Fi 逾時"
+    },
     {
       "version": "v2026.12.10-r04+ipad-npc-teleport-fix",
       "date": "2026-12-10",
@@ -199,27 +220,6 @@ export const APP_VERSION = {
       "revision": 6,
       "tag": "glb-animals-elders-bikes",
       "summary": "整合貓狗動物、長輩動畫角色與 3D 腳踏車＋VRM 動漫騎士模型"
-    },
-    {
-      "version": "v2026.12.05-r05+fix-vrm-wave-pose",
-      "date": "2026-12-05",
-      "revision": 5,
-      "tag": "fix-vrm-wave-pose",
-      "summary": "修正 VRM 揮手與歡呼手臂方向、掌心朝向、自然手肘擺動與長輩手杖位置"
-    },
-    {
-      "version": "v2026.12.05-r04+vrm-multi-archetype-recolor",
-      "date": "2026-12-05",
-      "revision": 4,
-      "tag": "vrm-multi-archetype-recolor",
-      "summary": "支援 8 款未合併 VRM 原型智慧分派、髮衣褲鞋獨立換色、骨骼配件與長輩體態"
-    },
-    {
-      "version": "v2026.12.05-r03+vrm-anime-npcs",
-      "date": "2026-12-05",
-      "revision": 3,
-      "tag": "vrm-anime-npcs",
-      "summary": "接入 VRM 1.0 動漫人物 NPC 系統（含貼圖去重、85m 懶載入與行動裝置效能最佳化）"
     }
   ]
 };

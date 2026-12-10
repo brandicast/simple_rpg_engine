@@ -7,7 +7,7 @@ import { detectMobileDevice, isAppleTouchDevice, isStandalonePwa } from './fulls
 import { APP_VERSION } from './version.js';
 
 const CURRENT_APP_VERSION = String(APP_VERSION?.version || '').trim();
-const VERSION_CHECK_TIMEOUT_MS = 4000;
+const VERSION_CHECK_TIMEOUT_MS = 8000;
 const VERSION_CHECK_MIN_INTERVAL_MS = 15000;
 const VERSION_POLL_INTERVAL_MS = 5 * 60 * 1000;
 const RELOAD_GUARD_KEY = 'simple_rpg_engine.pwa_reload_target';
@@ -46,7 +46,24 @@ function showUpdatingBanner(versionLabel) {
     toast.setAttribute('role', 'status');
     document.body.appendChild(toast);
   }
-  toast.textContent = `🔄 偵測到新版本 ${versionLabel}，正在自動更新…`;
+  toast.textContent = `🔄 偵測到新版本 ${versionLabel}，更新完成後將返回遊戲大廳…`;
+}
+
+function buildLandingUrl() {
+  if (typeof window === 'undefined') return './';
+  const url = new URL(window.location.href);
+  url.searchParams.delete('pack');
+  if (url.hash) {
+    const qIdx = url.hash.indexOf('?');
+    if (qIdx >= 0) {
+      const prefix = url.hash.slice(0, qIdx);
+      const hashParams = new URLSearchParams(url.hash.slice(qIdx + 1));
+      hashParams.delete('pack');
+      const nextHashQuery = hashParams.toString();
+      url.hash = nextHashQuery ? `${prefix}?${nextHashQuery}` : prefix;
+    }
+  }
+  return url.toString();
 }
 
 async function clearAllCachesSafe() {
@@ -97,10 +114,11 @@ async function applyAutoUpdate(remoteVersion, shortLabel) {
 
   await clearAllCachesSafe();
 
+  const targetUrl = buildLandingUrl();
   const reloadCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const reloadTimer = reloadCtrl ? setTimeout(() => reloadCtrl.abort(), 3000) : 0;
   try {
-    await fetch(window.location.href, {
+    await fetch(targetUrl, {
       cache: 'reload',
       signal: reloadCtrl?.signal,
     });
@@ -111,7 +129,11 @@ async function applyAutoUpdate(remoteVersion, shortLabel) {
   }
 
   setTimeout(() => {
-    window.location.reload();
+    if (targetUrl && targetUrl !== window.location.href) {
+      window.location.replace(targetUrl);
+    } else {
+      window.location.reload();
+    }
   }, 450);
 }
 

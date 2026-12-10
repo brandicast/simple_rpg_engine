@@ -21,7 +21,7 @@ import {
 
 const BASE_URL = (import.meta.env?.BASE_URL || '/').replace(/\/?$/, '/');
 const COMPACT_DEVICE = isCompactPerformanceDevice();
-const VRM_FETCH_TIMEOUT_MS = 45000;
+const VRM_FETCH_TIMEOUT_MS = 60000;
 const MAX_VRM_BUFFER_CACHE = COMPACT_DEVICE ? 5 : 12;
 
 export const VRM_VARIANTS = {

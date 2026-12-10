@@ -1,7 +1,7 @@
-const APP_VERSION = 'v2026.12.10-r04+ipad-npc-teleport-fix';
+const APP_VERSION = 'v2026.12.10-r07+shinkai-loading-and-cleanup';
 const CACHE_PREFIX = 'simple-rpg-engine-shell-';
 const CACHE_NAME = `${CACHE_PREFIX}${APP_VERSION}`;
-const MODEL_CACHE_NAME = 'simple-rpg-engine-models-v1';
+const MODEL_CACHE_NAME = 'simple-rpg-engine-models-v2';
 
 async function putModelInCacheSafe(cache, req, res) {
   try {

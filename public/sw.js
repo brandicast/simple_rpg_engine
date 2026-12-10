@@ -1,7 +1,7 @@
 const APP_VERSION = '__APP_VERSION__';
 const CACHE_PREFIX = 'simple-rpg-engine-shell-';
 const CACHE_NAME = `${CACHE_PREFIX}${APP_VERSION}`;
-const MODEL_CACHE_NAME = 'simple-rpg-engine-models-v1';
+const MODEL_CACHE_NAME = 'simple-rpg-engine-models-v2';
 
 async function putModelInCacheSafe(cache, req, res) {
   try {

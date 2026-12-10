@@ -113,7 +113,7 @@ const BIKE_VARIANTS = {
 };
 
 const COMPACT_DEVICE = isCompactPerformanceDevice();
-const GLB_FETCH_TIMEOUT_MS = 45000;
+const GLB_FETCH_TIMEOUT_MS = 60000;
 const bufferPromiseCache = new Map();
 const templateCache = new Map();
 const sharedGlbTextureSet = new Set();
