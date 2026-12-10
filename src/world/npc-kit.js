@@ -1584,8 +1584,9 @@ function isHighDetailNpcEligible(spec) {
 
 const COMPACT_DEVICE = isCompactPerformanceDevice();
 const MAX_CONCURRENT_HIGH_DETAIL_LOADS = COMPACT_DEVICE ? 1 : 2;
-const MAX_CONCURRENT_PREFETCHES = COMPACT_DEVICE ? 3 : 5;
-const MAX_RESIDENT_HIGH_DETAIL_NPCS = COMPACT_DEVICE ? 10 : 16;
+const MAX_CONCURRENT_PREFETCHES = COMPACT_DEVICE ? 2 : 5;
+const MAX_RESIDENT_HIGH_DETAIL_NPCS = COMPACT_DEVICE ? 14 : 20;
+const HARD_RESIDENT_HIGH_DETAIL_CAP = MAX_RESIDENT_HIGH_DETAIL_NPCS + 6;
 const HIGH_DETAIL_PREFETCH_RADIUS = 135;
 const HIGH_DETAIL_LOAD_RADIUS = 95;
 const HIGH_DETAIL_SPRINT_RADIUS = 55;
@@ -1593,6 +1594,7 @@ const HIGH_DETAIL_EVICT_RADIUS = 165;
 const HIGH_DETAIL_LOAD_TIMEOUT_MS = 45000;
 const HIGH_DETAIL_RETRY_COOLDOWN_MS = 12000;
 const MAX_HIGH_DETAIL_RETRIES = 2;
+const PENDING_PLACEHOLDER_DELAY_MS = 1800;
 
 const highDetailQueue = new Map(); // inst -> { priority, anchorX, anchorZ, waiters: Set<Function> }
 const prefetchQueue = new Map(); // url -> spec
@@ -1601,6 +1603,7 @@ let inflightHighDetailCount = 0;
 let inflightPrefetchCount = 0;
 let pumpScheduled = false;
 let lastEvictSweepAt = 0;
+let activePreloadAnchor = null; // { x, z, roomId } | null
 
 function estimateNpcMetrics(spec) {
   const type = String(spec?.archetype || 'human').toLowerCase();
@@ -1714,10 +1717,25 @@ function mountFallbackProceduralBody(inst, { keepPending = false } = {}) {
   inst.tagPlane.visible = true;
 }
 
-function isProtectedHighDetailNpc(inst, px = state.player.x, pz = state.player.z) {
+function getEffectiveEvictionAnchor(overridePx = null, overridePz = null) {
+  if (Number.isFinite(overridePx) && Number.isFinite(overridePz)) {
+    return { x: overridePx, z: overridePz, roomId: state.currentRoom };
+  }
+  if (!state.gameStarted && activePreloadAnchor) {
+    return activePreloadAnchor;
+  }
+  return { x: state.player.x, z: state.player.z, roomId: state.currentRoom };
+}
+
+function isProtectedHighDetailNpc(
+  inst,
+  px = state.player.x,
+  pz = state.player.z,
+  activeRoom = state.currentRoom
+) {
   const dlgSrc = state.dialog?.sourceObjectId;
   if (dlgSrc && inst.ownerId && dlgSrc === inst.ownerId) return true;
-  if (inst.roomId !== 'world' && inst.roomId === state.currentRoom) return true;
+  if (inst.roomId !== 'world' && inst.roomId === activeRoom) return true;
   if (inst.roomId === 'world') {
     const dist = Math.hypot(px - inst.root.position.x, pz - inst.root.position.z);
     if (dist <= HIGH_DETAIL_SPRINT_RADIUS) return true;
@@ -1734,6 +1752,7 @@ function unloadHighDetailRig(inst) {
   inst.vrmPrefetched = false;
   inst.vrmRetryCount = 0;
   inst.vrmRetryAfter = 0;
+  inst.pendingVisibleSince = 0;
   if (inst.vrmRig) {
     disposeVrmNpcRig(inst.vrmRig);
     inst.vrmRig = null;
@@ -1753,45 +1772,64 @@ function unloadHighDetailRig(inst) {
   }
 }
 
-function evictFarHighDetailNpcs({ force = false } = {}) {
+function evictFarHighDetailNpcs({ force = false, px: overridePx = null, pz: overridePz = null } = {}) {
   const now = performance.now();
   if (!force && now - lastEvictSweepAt < 1000) return;
   lastEvictSweepAt = now;
 
-  const px = state.player.x;
-  const pz = state.player.z;
+  const anchor = getEffectiveEvictionAnchor(overridePx, overridePz);
+  const px = anchor.x;
+  const pz = anchor.z;
+  const activeRoom = anchor.roomId;
   const residents = [];
 
   for (const inst of activeNpcInstances) {
-    if (!inst.vrmRig && !inst.glbRig) continue;
+    if (!inst.vrmRig && !inst.glbRig) {
+      if (inst.fallbackBuilt && inst.vrmPending && inst.roomId === 'world') {
+        const d = Math.hypot(px - inst.root.position.x, pz - inst.root.position.z);
+        if (d > HIGH_DETAIL_EVICT_RADIUS) {
+          unloadHighDetailRig(inst);
+        }
+      }
+      continue;
+    }
     const dist =
       inst.roomId === 'world'
         ? Math.hypot(px - inst.root.position.x, pz - inst.root.position.z)
-        : inst.roomId === state.currentRoom
+        : inst.roomId === activeRoom
           ? 0
           : HIGH_DETAIL_EVICT_RADIUS + 50;
-    const locked = isProtectedHighDetailNpc(inst, px, pz);
+    const locked = isProtectedHighDetailNpc(inst, px, pz, activeRoom);
     if (!locked && inst.roomId === 'world' && dist > HIGH_DETAIL_EVICT_RADIUS) {
       unloadHighDetailRig(inst);
       continue;
     }
-    residents.push({ inst, dist, locked });
+    const nearby = inst.roomId !== 'world' ? inst.roomId === activeRoom : dist <= HIGH_DETAIL_LOAD_RADIUS + 10;
+    residents.push({ inst, dist, locked, nearby });
   }
 
   if (residents.length <= MAX_RESIDENT_HIGH_DETAIL_NPCS) return;
 
-  const evictable = residents
-    .filter((r) => !r.locked)
-    .sort((a, b) => {
-      if (Math.abs(b.dist - a.dist) > 2) return b.dist - a.dist;
-      return (a.inst.lastUsedAt || 0) - (b.inst.lastUsedAt || 0);
-    });
+  const sortByEvictOrder = (a, b) => {
+    if (Math.abs(b.dist - a.dist) > 2) return b.dist - a.dist;
+    return (a.inst.lastUsedAt || 0) - (b.inst.lastUsedAt || 0);
+  };
 
-  let excess = residents.length - MAX_RESIDENT_HIGH_DETAIL_NPCS;
-  for (const item of evictable) {
-    if (excess <= 0) break;
+  let remaining = residents.length;
+  const farEvictable = residents.filter((r) => !r.locked && !r.nearby).sort(sortByEvictOrder);
+  for (const item of farEvictable) {
+    if (remaining <= MAX_RESIDENT_HIGH_DETAIL_NPCS) break;
     unloadHighDetailRig(item.inst);
-    excess--;
+    remaining--;
+  }
+
+  if (remaining > HARD_RESIDENT_HIGH_DETAIL_CAP) {
+    const nearEvictable = residents.filter((r) => !r.locked && r.nearby).sort(sortByEvictOrder);
+    for (const item of nearEvictable) {
+      if (remaining <= HARD_RESIDENT_HIGH_DETAIL_CAP) break;
+      unloadHighDetailRig(item.inst);
+      remaining--;
+    }
   }
 }
 
@@ -1849,6 +1887,7 @@ function loadHighDetailForInstance(inst) {
       inst.vrmPending = false;
       inst.vrmRetryCount = 0;
       inst.vrmRetryAfter = 0;
+      inst.pendingVisibleSince = 0;
       if (Array.isArray(inst.rigParts?.smokePuffs)) {
         for (const p of inst.rigParts.smokePuffs) {
           p.mat?.dispose?.();
@@ -1902,6 +1941,7 @@ function schedulePumpHighDetailQueue() {
 
 function pumpHighDetailQueue() {
   const now = performance.now();
+  const liveAnchor = getEffectiveEvictionAnchor();
   while (inflightHighDetailCount < MAX_CONCURRENT_HIGH_DETAIL_LOADS && highDetailQueue.size > 0) {
     const candidates = [];
     for (const [inst, entry] of highDetailQueue.entries()) {
@@ -1916,32 +1956,37 @@ function pumpHighDetailQueue() {
         resolveWaiters(entry.waiters, false);
         continue;
       }
-      const ax = entry.anchorX ?? state.player.x;
-      const az = entry.anchorZ ?? state.player.z;
-      const dist =
+      const liveDist =
         inst.roomId === 'world'
-          ? Math.hypot(ax - inst.root.position.x, az - inst.root.position.z)
-          : 0;
-      candidates.push({ inst, entry, dist });
+          ? Math.hypot(liveAnchor.x - inst.root.position.x, liveAnchor.z - inst.root.position.z)
+          : inst.roomId === liveAnchor.roomId
+            ? 0
+            : HIGH_DETAIL_EVICT_RADIUS + 50;
+      if (liveDist > HIGH_DETAIL_EVICT_RADIUS) {
+        highDetailQueue.delete(inst);
+        resolveWaiters(entry.waiters, false);
+        continue;
+      }
+      candidates.push({ inst, entry, liveDist });
     }
 
     if (candidates.length === 0) break;
 
     candidates.sort((a, b) => {
       if (b.entry.priority !== a.entry.priority) return b.entry.priority - a.entry.priority;
-      return a.dist - b.dist;
+      return a.liveDist - b.liveDist;
     });
 
     const picked = candidates[0];
-    const { inst, entry, dist } = picked;
+    const { inst, entry, liveDist } = picked;
 
     if (entry.priority === 0 && inst.roomId === 'world') {
-      if (dist > HIGH_DETAIL_LOAD_RADIUS + 20) {
+      if (liveDist > HIGH_DETAIL_LOAD_RADIUS + 20) {
         highDetailQueue.delete(inst);
         resolveWaiters(entry.waiters, false);
         continue;
       }
-      if (state.player.sprinting && dist > HIGH_DETAIL_SPRINT_RADIUS) {
+      if (state.player.sprinting && liveDist > HIGH_DETAIL_SPRINT_RADIUS) {
         highDetailQueue.delete(inst);
         if (!inst.vrmPrefetched) {
           inst.vrmPrefetched = true;
@@ -1950,10 +1995,6 @@ function pumpHighDetailQueue() {
         resolveWaiters(entry.waiters, false);
         continue;
       }
-    } else if (entry.priority > 0 && inst.roomId === 'world' && dist > HIGH_DETAIL_EVICT_RADIUS) {
-      highDetailQueue.delete(inst);
-      resolveWaiters(entry.waiters, false);
-      continue;
     }
 
     highDetailQueue.delete(inst);
@@ -1972,6 +2013,22 @@ function pumpHighDetailQueue() {
         schedulePumpHighDetailQueue();
       });
   }
+}
+
+export function resetNpcHighDetailQueueForLocation(x, z, roomId = 'world') {
+  activePreloadAnchor = { x, z, roomId };
+  for (const [inst, entry] of highDetailQueue.entries()) {
+    const outOfRoom = inst.roomId !== roomId;
+    const outOfRange =
+      roomId === 'world' &&
+      inst.roomId === 'world' &&
+      Math.hypot(x - inst.root.position.x, z - inst.root.position.z) > HIGH_DETAIL_EVICT_RADIUS;
+    if (outOfRoom || outOfRange) {
+      highDetailQueue.delete(inst);
+      resolveWaiters(entry.waiters, false);
+    }
+  }
+  evictFarHighDetailNpcs({ force: true, px: x, pz: z });
 }
 
 function enqueueHighDetailNpc(inst, { priority = 0, anchorX = null, anchorZ = null } = {}) {
@@ -2015,6 +2072,7 @@ export async function preloadNearbyNpcs(
   z,
   { radius = HIGH_DETAIL_LOAD_RADIUS, roomId = 'world', timeoutMs = 10000, onProgress } = {}
 ) {
+  activePreloadAnchor = { x, z, roomId };
   const candidates = [];
   for (const inst of activeNpcInstances) {
     if (inst.currentStyle !== 'vrm' || !isHighDetailNpcEligible(inst.spec)) continue;
@@ -2196,6 +2254,7 @@ export function buildNpcFromSpec({
     vrmPrefetched: false,
     vrmRetryCount: 0,
     vrmRetryAfter: 0,
+    pendingVisibleSince: 0,
     fallbackBuilt: false,
     revealProgress: 1,
     lastUsedAt: 0,
@@ -2320,6 +2379,24 @@ export function buildNpcFromSpec({
           enqueueHighDetailNpc(instance, { priority: 0 });
         }
       }
+      if (
+        !instance.vrmRig &&
+        !instance.glbRig &&
+        !instance.fallbackBuilt &&
+        state.gameStarted &&
+        (instance.roomId !== 'world' || distToPlayer <= HIGH_DETAIL_LOAD_RADIUS)
+      ) {
+        const nowMs = performance.now();
+        if (!instance.pendingVisibleSince) {
+          instance.pendingVisibleSince = nowMs;
+        } else if (nowMs - instance.pendingVisibleSince >= PENDING_PLACEHOLDER_DELAY_MS) {
+          mountFallbackProceduralBody(instance, { keepPending: true });
+        }
+      } else if (!instance.vrmPending || !inSameSpace || (instance.roomId === 'world' && distToPlayer > HIGH_DETAIL_LOAD_RADIUS)) {
+        instance.pendingVisibleSince = 0;
+      }
+    } else if (instance.pendingVisibleSince) {
+      instance.pendingVisibleSince = 0;
     }
 
     if (inSameSpace && (instance.glbRig || instance.vrmRig) && distToPlayer <= HIGH_DETAIL_LOAD_RADIUS) {
@@ -2511,6 +2588,7 @@ export function setGlobalNpcStyle(style) {
     inst.vrmPrefetched = false;
     inst.vrmRetryCount = 0;
     inst.vrmRetryAfter = 0;
+    inst.pendingVisibleSince = 0;
     inst.revealProgress = 1;
     inst.bodyPivot.scale.set(inst.sx, inst.sy, inst.sz);
     if (deferHighDetail) {
@@ -2528,6 +2606,36 @@ export function setGlobalNpcStyle(style) {
       inst.tagBaseY = inst.rigParts.tagY * inst.sy + 0.16;
     }
   }
+}
+
+export function getNpcLoadStatus() {
+  let loadedVrm = 0;
+  let loadedGlb = 0;
+  let tempFallback = 0;
+  let permanentFallback = 0;
+  let pending = 0;
+  let loading = 0;
+  for (const inst of activeNpcInstances) {
+    if (inst.vrmRig) loadedVrm++;
+    else if (inst.glbRig) loadedGlb++;
+    else if (inst.fallbackBuilt && inst.vrmPending) tempFallback++;
+    else if (inst.fallbackBuilt) permanentFallback++;
+    if (inst.vrmPending) pending++;
+    if (inst.vrmLoading) loading++;
+  }
+  return {
+    total: activeNpcInstances.size,
+    loadedVrm,
+    loadedGlb,
+    tempFallback,
+    permanentFallback,
+    pending,
+    loading,
+    queued: highDetailQueue.size,
+    inflightLoads: inflightHighDetailCount,
+    inflightPrefetches: inflightPrefetchCount,
+    compactDevice: COMPACT_DEVICE,
+  };
 }
 
 export function disposeNpcRig(rig) {

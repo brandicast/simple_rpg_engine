@@ -92,8 +92,10 @@ import {
   updateBirthdayPartyProps,
 } from './world/celebration-stage.js';
 import {
+  getNpcLoadStatus,
   preloadNearbyNpcs,
   refreshAllNpcTheme,
+  resetNpcHighDetailQueueForLocation,
   setGlobalNpcStyle,
   updateIndoorNpcRigs,
 } from './world/npc-kit.js';
@@ -235,6 +237,12 @@ async function teleport(x, z, opts = {}) {
     hud?.showTransition(opts.transitionLabel);
   }
   snapFollowCamera();
+  resetNpcHighDetailQueueForLocation(x, z, 'world');
+  preloadNearbyNpcs(x, z, {
+    radius: 95,
+    roomId: 'world',
+    timeoutMs: 25000,
+  });
   saveNow(true);
 }
 
@@ -360,6 +368,7 @@ async function startNewGame(_arg, { setStatus } = {}) {
     state.player.grounded = true;
     state.currentZone = getActiveZoneAt(sx, sz) || startPos.zoneName || state.currentZone;
   }
+  resetNpcHighDetailQueueForLocation(state.player.x, state.player.z, state.currentRoom);
   await preloadTargetNpcs(state.player.x, state.player.z, state.currentRoom, setStatus);
   resetCamera();
   suppressAutoNpcNear(state.player.x, state.player.z);
@@ -418,6 +427,7 @@ async function continueGame(saved, { setStatus } = {}) {
     state.currentZone = getActiveZoneAt(tx, tz);
   }
 
+  resetNpcHighDetailQueueForLocation(state.player.x, state.player.z, state.currentRoom);
   await preloadTargetNpcs(state.player.x, state.player.z, state.currentRoom, setStatus);
 
   const defaultCam = getDefaultCameraConfig();
@@ -754,7 +764,8 @@ window.__world = {
   scene: mainScene,
   objects: registeredObjects,
   saveStore,
-  quests: questEngine,
+    quests: questEngine,
+  getNpcLoadStatus,
   getRelocatedNpcs: getRelocatedNpcSummary,
   startNewGame,
   restartGame,

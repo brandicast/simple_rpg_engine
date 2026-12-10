@@ -58,7 +58,11 @@ async function clearAllCachesSafe() {
   if (typeof window === 'undefined' || !('caches' in window)) return;
   try {
     const keys = await window.caches.keys();
-    await Promise.all(keys.map((key) => window.caches.delete(key)));
+    await Promise.all(
+      keys
+        .filter((key) => !key.startsWith('simple-rpg-engine-models-'))
+        .map((key) => window.caches.delete(key))
+    );
   } catch {
     // 忽略清除快取失敗
   }

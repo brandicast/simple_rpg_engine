@@ -22,6 +22,7 @@ import {
 const BASE_URL = (import.meta.env?.BASE_URL || '/').replace(/\/?$/, '/');
 const COMPACT_DEVICE = isCompactPerformanceDevice();
 const VRM_FETCH_TIMEOUT_MS = 45000;
+const MAX_VRM_BUFFER_CACHE = COMPACT_DEVICE ? 5 : 12;
 
 export const VRM_VARIANTS = {
   student_female: {
@@ -929,9 +930,25 @@ function stabilizeVrmSpringBones(vrm) {
   manager.setInitState?.();
 }
 
+function rememberVrmBufferPromise(url, promise) {
+  if (bufferPromiseCache.has(url)) {
+    bufferPromiseCache.delete(url);
+  }
+  while (bufferPromiseCache.size >= MAX_VRM_BUFFER_CACHE) {
+    const oldestKey = bufferPromiseCache.keys().next().value;
+    if (!oldestKey) break;
+    bufferPromiseCache.delete(oldestKey);
+  }
+  bufferPromiseCache.set(url, promise);
+  return promise;
+}
+
 function fetchVrmBuffer(url) {
   if (bufferPromiseCache.has(url)) {
-    return bufferPromiseCache.get(url);
+    const existing = bufferPromiseCache.get(url);
+    bufferPromiseCache.delete(url);
+    bufferPromiseCache.set(url, existing);
+    return existing;
   }
   const promise = (async () => {
     const controller = new AbortController();
@@ -960,8 +977,7 @@ function fetchVrmBuffer(url) {
       clearTimeout(timer);
     }
   })();
-  bufferPromiseCache.set(url, promise);
-  return promise;
+  return rememberVrmBufferPromise(url, promise);
 }
 
 export function getVrmAssetUrl(spec) {
@@ -1104,7 +1120,7 @@ export async function loadVrmNpcRig(spec, theme = getActiveTheme()) {
 
   let gltf;
   try {
-    gltf = await loader.parseAsync(buffer.slice(0), variant.url);
+    gltf = await loader.parseAsync(buffer.slice(0), '');
   } catch (err) {
     console.warn('[vrm-npc] 解析 VRM 失敗，將退回程式化造型：', err);
     return null;

@@ -3,6 +3,23 @@ const CACHE_PREFIX = 'simple-rpg-engine-shell-';
 const CACHE_NAME = `${CACHE_PREFIX}${APP_VERSION}`;
 const MODEL_CACHE_NAME = 'simple-rpg-engine-models-v1';
 
+async function putModelInCacheSafe(cache, req, res) {
+  try {
+    const retryClone = res.clone();
+    try {
+      await cache.put(req, res);
+    } catch {
+      const keys = await cache.keys();
+      for (let i = 0; i < Math.min(2, keys.length); i++) {
+        await cache.delete(keys[i]);
+      }
+      await cache.put(req, retryClone);
+    }
+  } catch {
+    // 忽略 Safari CacheStorage 配額或私密瀏覽限制，確保模型仍正常載入
+  }
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(self.skipWaiting());
 });
@@ -63,23 +80,32 @@ self.addEventListener('fetch', (event) => {
   // 靜態 3D 模型（.vrm / .glb）跨版本持久化 Cache-first，避免每次升版重抓數十 MB 模型檔
   if (/\.(?:vrm|glb)$/i.test(url.pathname)) {
     event.respondWith(
-      caches.open(MODEL_CACHE_NAME).then((cache) =>
-        cache.match(req).then((cached) => {
-          if (cached) return cached;
-          return fetch(req).then((res) => {
-            const contentType = (res.headers.get('content-type') || '').toLowerCase();
-            if (
-              res &&
-              res.status === 200 &&
-              res.type === 'basic' &&
-              !contentType.includes('text/html')
-            ) {
-              cache.put(req, res.clone()).catch(() => {});
+      caches
+        .open(MODEL_CACHE_NAME)
+        .then((cache) =>
+          cache.match(req).then((cached) => {
+            if (cached) {
+              const cachedType = (cached.headers.get('content-type') || '').toLowerCase();
+              if (!cachedType.includes('text/html')) {
+                return cached;
+              }
+              cache.delete(req).catch(() => {});
             }
-            return res;
-          });
-        })
-      )
+            return fetch(req).then((res) => {
+              const contentType = (res.headers.get('content-type') || '').toLowerCase();
+              if (
+                res &&
+                res.status === 200 &&
+                res.type === 'basic' &&
+                !contentType.includes('text/html')
+              ) {
+                putModelInCacheSafe(cache, req, res.clone());
+              }
+              return res;
+            });
+          })
+        )
+        .catch(() => fetch(req))
     );
     return;
   }

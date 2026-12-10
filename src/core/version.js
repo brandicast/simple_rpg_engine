@@ -4,13 +4,20 @@
  * 每次修改可執行 `npm run bump-version -- <tag> "<摘要>"` 自動依當日日期遞增修訂次數
  */
 export const APP_VERSION = {
-  "version": "v2026.12.10-r03+npc-remote-loading-perf",
-  "shortVersion": "v2026.12.10-r03",
+  "version": "v2026.12.10-r04+ipad-npc-teleport-fix",
+  "shortVersion": "v2026.12.10-r04",
   "date": "2026-12-10",
-  "revision": 3,
-  "tag": "npc-remote-loading-perf",
-  "summary": "優化遠端 VRM/GLB 併發預抓、SW 模型快取與衝刺速度，修正逾時鎖死預設造型",
+  "revision": 4,
+  "tag": "ipad-npc-teleport-fix",
+  "summary": "修正 iPad 存檔／跨區傳送 NPC 佇列飢餓與誤卸載、遠端冷載暫時佔位無縫升級與 Safari 快取配額保護",
   "history": [
+    {
+      "version": "v2026.12.10-r04+ipad-npc-teleport-fix",
+      "date": "2026-12-10",
+      "revision": 4,
+      "tag": "ipad-npc-teleport-fix",
+      "summary": "修正 iPad 存檔／跨區傳送 NPC 佇列飢餓與誤卸載、遠端冷載暫時佔位無縫升級與 Safari 快取配額保護"
+    },
     {
       "version": "v2026.12.10-r03+npc-remote-loading-perf",
       "date": "2026-12-10",
@@ -213,13 +220,6 @@ export const APP_VERSION = {
       "revision": 3,
       "tag": "vrm-anime-npcs",
       "summary": "接入 VRM 1.0 動漫人物 NPC 系統（含貼圖去重、85m 懶載入與行動裝置效能最佳化）"
-    },
-    {
-      "version": "v2026.12.05-r02+wenshan-road-streaming-fix",
-      "date": "2026-12-05",
-      "revision": 2,
-      "tag": "wenshan-road-streaming-fix",
-      "summary": "修復文山四區交界串流卸載錯亂、萬壽路北界截斷、主要幹道路口斑馬線與公車站／指南實小道路銜接"
     }
   ]
 };

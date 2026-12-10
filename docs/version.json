@@ -1,8 +1,8 @@
 {
-  "version": "v2026.12.10-r03+npc-remote-loading-perf",
-  "shortVersion": "v2026.12.10-r03",
+  "version": "v2026.12.10-r04+ipad-npc-teleport-fix",
+  "shortVersion": "v2026.12.10-r04",
   "date": "2026-12-10",
-  "revision": 3,
-  "tag": "npc-remote-loading-perf",
-  "summary": "優化遠端 VRM/GLB 併發預抓、SW 模型快取與衝刺速度，修正逾時鎖死預設造型"
+  "revision": 4,
+  "tag": "ipad-npc-teleport-fix",
+  "summary": "修正 iPad 存檔／跨區傳送 NPC 佇列飢餓與誤卸載、遠端冷載暫時佔位無縫升級與 Safari 快取配額保護"
 }
