@@ -35,6 +35,8 @@ import {
   getDefaultCameraConfig,
   getScreenshotPrefix,
   getStartPosition,
+  getVictoryConfig,
+  isVictoryConditionMet,
 } from './core/game-config.js';
 import { state } from './core/state.js';
 import { isGodModeUri } from './core/god-mode.js';
@@ -76,6 +78,7 @@ import { discoverQuests } from './world/quests/index.js';
 import { registeredObjects, setMainScene, updateObjects } from './world/registry.js';
 import {
   createPlayer,
+  getPlayerRoot,
   hasExplicitPlayerModelPreference,
   initPlayerModelPreference,
   refreshPlayerTheme,
@@ -83,6 +86,11 @@ import {
   setPlayerModelPreference,
   updatePlayer,
 } from './actors/player.js';
+import {
+  mountBirthdayPartyProps,
+  unmountBirthdayPartyProps,
+  updateBirthdayPartyProps,
+} from './world/celebration-stage.js';
 import {
   preloadNearbyNpcs,
   refreshAllNpcTheme,
@@ -362,6 +370,7 @@ async function startNewGame(_arg, { setStatus } = {}) {
 }
 
 async function restartGame(_arg, opts = {}) {
+  unmountBirthdayPartyProps();
   pendingVictory = false;
   if (victoryTimer) {
     clearTimeout(victoryTimer);
@@ -479,6 +488,7 @@ const hud = createHud({
   },
   onOpenStartOverlay: () => {
     saveNow(true);
+    unmountBirthdayPartyProps();
     state.gameStarted = false;
     state.celebrating = false;
     victoryOverlay?.hide();
@@ -493,6 +503,10 @@ let victoryTimer = 0;
 let celebrateCamPhase = 0;
 
 function getCompletionSignature(snapshot) {
+  const triggerId = String(getVictoryConfig()?.triggerQuestId || '').trim();
+  if (triggerId) {
+    return isVictoryConditionMet(snapshot, getVictoryConfig()) ? `trigger:${triggerId}` : '';
+  }
   return (snapshot?.completed || [])
     .map((q) => q.id)
     .sort()
@@ -504,10 +518,12 @@ const victoryOverlay = createVictoryOverlay(appEl, {
   onContinue: exitVictoryCelebration,
 });
 
-function openVictoryCelebration({ manual = false } = {}) {
+async function openVictoryCelebration({ manual = false } = {}) {
   const snap = getQuestSnapshot();
+  const vCfg = getVictoryConfig();
+  const victoryMet = isVictoryConditionMet(snap, vCfg);
   const sig = getCompletionSignature(snap);
-  if (!manual && (!snap.allCompleted || victoryOverlay.hasSeenCompletion(sig))) {
+  if (!manual && (!victoryMet || victoryOverlay.hasSeenCompletion(sig))) {
     return false;
   }
   pendingVictory = false;
@@ -519,21 +535,85 @@ function openVictoryCelebration({ manual = false } = {}) {
   state.camera.override = null;
   state.celebrating = true;
   celebrateCamPhase = 0;
-  if (snap.allCompleted && sig) {
+  if (victoryMet && sig) {
     victoryOverlay.markSeenCompletion(sig);
   }
+
+  const stage = vCfg?.stage;
+  if (stage?.roomId) {
+    const targetRoom = getRoom(stage.roomId);
+    if (targetRoom) {
+      const targetFloor = stage.floor ?? 1;
+      if (state.currentRoom !== stage.roomId) {
+        enterRoom(stage.roomId, { targetFloor });
+      } else if (getCurrentFloorKey(targetRoom, state.player.y) !== String(targetFloor).toUpperCase()) {
+        switchRoomFloor(targetFloor);
+      }
+
+      const activeRoom = getRoom(stage.roomId);
+      const baseY = activeRoom?.activeFloorY ?? 0;
+      const px = Number(stage.playerPos?.[0]) || 0;
+      const pz = Number(stage.playerPos?.[1]) || 0;
+      const pyaw = Number.isFinite(Number(stage.playerYaw)) ? Number(stage.playerYaw) : 0;
+      state.player.x = px;
+      state.player.y = baseY;
+      state.player.z = pz;
+      state.player.yaw = pyaw;
+      state.player.vy = 0;
+      state.player.grounded = true;
+      const pRoot = getPlayerRoot();
+      if (pRoot) {
+        pRoot.position.set(px, baseY, pz);
+        pRoot.rotation.y = pyaw;
+      }
+
+      mountBirthdayPartyProps(activeRoom?.scene, {
+        baseY,
+        cakePos: stage.cakePos,
+        centerPos: stage.centerPos,
+        balloons: stage.balloons,
+      });
+
+      if (stage.cameraPos && stage.cameraTarget) {
+        camera.position.set(
+          stage.cameraPos[0],
+          baseY + stage.cameraPos[1],
+          stage.cameraPos[2]
+        );
+        camTarget.set(
+          stage.cameraTarget[0],
+          baseY + stage.cameraTarget[1],
+          stage.cameraTarget[2]
+        );
+        camera.lookAt(camTarget);
+      }
+
+      const cx = Number(stage.centerPos?.[0]) || px;
+      const cz = Number(stage.centerPos?.[1]) || pz;
+      await preloadNearbyNpcs(cx, cz, {
+        radius: 85,
+        roomId: stage.roomId,
+        timeoutMs: 8000,
+      });
+    }
+  }
+
+  if (!state.celebrating) return false;
   victoryOverlay.show(snap);
   return true;
 }
 
 function exitVictoryCelebration() {
+  unmountBirthdayPartyProps();
   state.celebrating = false;
   victoryOverlay.hide();
+  state.camera.yaw = 0;
   suppressAutoNpcNear(state.player.x, state.player.z);
+  saveNow(true);
 }
 
 function handleQuestSnapshotForVictory(snapshot) {
-  if (snapshot?.allCompleted) {
+  if (isVictoryConditionMet(snapshot, getVictoryConfig())) {
     const sig = getCompletionSignature(snapshot);
     if (!victoryOverlay.hasSeenCompletion(sig)) {
       pendingVictory = true;
@@ -749,17 +829,35 @@ function animate(now) {
 
   if (state.celebrating) {
     celebrateCamPhase += dt;
-    const p = state.player;
-    const dist = state.currentRoom === 'world' ? 3.2 : 2.55;
-    const sideOffset = Math.sin(celebrateCamPhase * 0.85) * 0.36;
-    const sinY = Math.sin(p.yaw);
-    const cosY = Math.cos(p.yaw);
-    desiredCamPos.set(
-      p.x + sinY * dist + cosY * sideOffset,
-      p.y + 1.48,
-      p.z + cosY * dist - sinY * sideOffset
-    );
-    desiredLookAt.set(p.x, p.y + 0.68, p.z);
+    updateBirthdayPartyProps(dt);
+    const vStage = getVictoryConfig()?.stage;
+    if (vStage?.roomId && state.currentRoom === vStage.roomId && vStage.cameraPos && vStage.cameraTarget) {
+      const activeRoom = getRoom(vStage.roomId);
+      const baseY = activeRoom?.activeFloorY ?? state.player.y;
+      const swayX = Math.sin(celebrateCamPhase * 0.65) * 0.26;
+      desiredCamPos.set(
+        vStage.cameraPos[0] + swayX,
+        baseY + vStage.cameraPos[1],
+        vStage.cameraPos[2]
+      );
+      desiredLookAt.set(
+        vStage.cameraTarget[0],
+        baseY + vStage.cameraTarget[1],
+        vStage.cameraTarget[2]
+      );
+    } else {
+      const p = state.player;
+      const dist = state.currentRoom === 'world' ? 3.2 : 2.55;
+      const sideOffset = Math.sin(celebrateCamPhase * 0.85) * 0.36;
+      const sinY = Math.sin(p.yaw);
+      const cosY = Math.cos(p.yaw);
+      desiredCamPos.set(
+        p.x + sinY * dist + cosY * sideOffset,
+        p.y + 1.48,
+        p.z + cosY * dist - sinY * sideOffset
+      );
+      desiredLookAt.set(p.x, p.y + 0.68, p.z);
+    }
   } else if (state.camera.override) {
     const { pos, target } = state.camera.override;
     desiredCamPos.set(pos[0], pos[1], pos[2]);

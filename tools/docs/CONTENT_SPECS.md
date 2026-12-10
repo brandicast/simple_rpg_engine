@@ -59,7 +59,7 @@
 - **對話選項原則**：若不需選項按鈕，請將 `dialog.options` 設為 `[]` 或省略，系統不會強迫產生預設按鈕。
 
 ### 外觀自動解析、`archetype` 與 `animation`
-- `info.json` 與產出的 NPC `index.js` 不再寫死 `hairStyle`、`colors`、`accessories`：`sync-inbox`、`batch-npcs` 與 `new-npc` 統一在 `index.js` 保留自然語言 `description`（`batch-npcs --reroll` 會額外帶入 `appearanceSeed`），由執行期的 `buildNpcFromSpec()` 動態呼叫 `parseAppearanceDescription()` 生成色彩、髮型、服裝、體型與配件（如 `hat`、`beret`、`beanie`、`glasses`、`sunglasses`、`apron`、`headphones`、`backpack`、`bowtie`、`mustache`、`cigarette`、`bicycle` 等），同時仍相容選填的局部覆寫欄位。
+- `info.json` 與產出的 NPC `index.js` 不再寫死 `hairStyle`、`colors`、`accessories`：`sync-inbox`、`batch-npcs` 與 `new-npc` 統一在 `index.js` 保留自然語言 `description`（`batch-npcs --reroll` 會額外帶入 `appearanceSeed`），由執行期的 `buildNpcFromSpec()` 動態呼叫 `parseAppearanceDescription()` 生成色彩、髮型、服裝、體型與配件（如 `hat`、`beret`、`beanie`、`glasses`、`sunglasses`、`apron`、`headphones`、`backpack`、`bowtie`、`mustache`、`cigarette`、`bicycle` 等），同時仍相容選填的局部覆寫欄位。完整支援的敘述關鍵字與 VRM／GLB 底模分派對照請見 [../../docs/art-and-workflow/NPC_APPEARANCE_GUIDE.md](../../docs/art-and-workflow/NPC_APPEARANCE_GUIDE.md)。
 - `archetype` 支援：`human`、`cyclist`、`cat`、`dog`、`cow`、`horse`、`pig`、`panda`、`robot`、`plush`。
 - `animation` 支援：`none`（**批次匯入預設完全靜止**）、`idle`、`wave`、`nod`、`bounce`、`cheer`、`look`、`ride`。
 - 多輪對話 `options[].action` 支援：`'close'`、`'teleport:X,Z'`、`'mrt:<stationId>'`、`'enter:<roomId>[:<floor>]'`、`'quest:accept:<questId>'`、`'quest:complete:<questId>'`、`'quest:progress:<questId>:<objId>'`。

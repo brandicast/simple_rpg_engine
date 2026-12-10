@@ -306,7 +306,7 @@ export function normalizeGender(val, appearance = '') {
   if (v === 'f' || v.includes('female') || v.includes('girl') || v.includes('女')) return 'female';
   if (v === 'm' || v.includes('male') || v.includes('boy') || v.includes('男')) return 'male';
   const desc = String(appearance || '').toLowerCase();
-  if (/女孩|女生|少女|阿姨|姐姐|小姐|婆婆|奶奶|洋裝|(?<!圍)裙|雙馬尾|丸子頭/.test(desc)) return 'female';
+  if (/女孩|女生|少女|阿姨|姐姐|小姐|婆婆|奶奶|洋裝|(?<!圍)裙|雙馬尾|丸子頭|包包頭|包頭/.test(desc)) return 'female';
   if (/男孩|男生|少年|大叔|伯伯|先生|爺爺|西裝|領帶|鬍子/.test(desc)) return 'male';
   return 'neutral';
 }
@@ -513,7 +513,8 @@ function findColorInClause(clause) {
 const NEGATED_ACCESSORY_RE =
   /(?:不|沒|沒有|無)(?:戴|配戴|佩帶|穿戴|背|揹|拿|留|蓄|抽|有)?(?:著|了)?\s*(?:鴨舌帽|漁夫帽|草帽|毛帽|貝雷帽|畫家帽|運動帽|帽子?|太陽眼鏡|墨鏡|老花鏡|圓框鏡|眼鏡|八字鬍|落腮鬍|鬍子|圍巾|領巾|絲巾|圍裙|後背包|斜背包|側背包|測背包|書包|背包|包包|托特包|公事包|耳機|頭花|領帶|領結|蝴蝶結|香菸|香煙|菸)/gi;
 const HOODIE_COMPOUND_RE = /(?:帽\s*t|連帽(?:外套|上衣|衛衣|衣)?)/gi;
-const NON_BAG_COMPOUND_RE = /(?:水煎包|麵包|小籠包|肉包|湯包|刈包|包子頭?|荷包)/gi;
+const NON_BAG_COMPOUND_RE =
+  /(?:水煎包|麵包|小籠包|肉包|湯包|刈包|雙?包包頭|高包頭|低包頭|丸子包頭|包子頭?|荷包)/gi;
 
 function stripAccessoryFalsePositives(text) {
   return String(text || '')
@@ -536,53 +537,120 @@ export function parseAppearanceDescription(
 
   // 先判定動物毛色預設組合（獨立保存，避免蓋過後續句中的配件點綴色）
   const animalColors = {};
+  let coatSpecified = Boolean(explicit.colors?.top);
+  let coatPattern = null;
+
   if (archetype === 'cat') {
-    if (/橘貓|虎斑|橘色|橘子/.test(desc)) {
-      animalColors.top = '#e89d54';
-      animalColors.accent = '#fff5e1';
-    } else if (/黑貓|黑色|黑毛/.test(desc)) {
-      animalColors.top = '#262938';
-      animalColors.accent = '#f0c94a';
-    } else if (/白貓|白色|白毛/.test(desc)) {
-      animalColors.top = '#f7f5ef';
-      animalColors.accent = '#f49797';
-    } else if (/三花/.test(desc)) {
+    if (/三花/.test(desc)) {
       animalColors.top = '#f5efe4';
       animalColors.accent = '#d96b38';
+      coatSpecified = true;
+      coatPattern = 'calico';
     } else if (/賓士|黑白/.test(desc)) {
-      animalColors.top = '#2a2c3a';
-      animalColors.accent = '#ffffff';
+      animalColors.top = '#2c3040';
+      animalColors.accent = '#f7f5ef';
+      coatSpecified = true;
+      coatPattern = 'tuxedo';
+    } else if (/虎斑/.test(desc)) {
+      animalColors.top = '#d98c44';
+      animalColors.accent = '#fff4df';
+      coatSpecified = true;
+      coatPattern = 'tabby';
+    } else if (/橘貓|橘色|橘子/.test(desc)) {
+      animalColors.top = '#e89d54';
+      animalColors.accent = '#fff5e1';
+      coatSpecified = true;
+      coatPattern = 'solid';
+    } else if (/黑貓|黑色的貓|漆黑|黑毛/.test(desc)) {
+      animalColors.top = '#262938';
+      animalColors.accent = '#f0c94a';
+      coatSpecified = true;
+      coatPattern = 'solid';
+    } else if (/白貓|白色的貓|純白|白毛/.test(desc)) {
+      animalColors.top = '#f7f5ef';
+      animalColors.accent = '#f49797';
+      coatSpecified = true;
+      coatPattern = 'solid';
     } else if (/灰貓|藍貓|銀漸層/.test(desc)) {
       animalColors.top = '#8d94a3';
       animalColors.accent = '#f2f4f8';
+      coatSpecified = true;
+      coatPattern = 'solid';
+    } else if (/奶油|米黃|奶茶/.test(desc)) {
+      animalColors.top = '#edd7b2';
+      animalColors.accent = '#fff7e8';
+      coatSpecified = true;
+      coatPattern = 'solid';
+    } else if (/棕貓|咖啡|暹羅|焦糖/.test(desc)) {
+      animalColors.top = '#8c5e3c';
+      animalColors.accent = '#f5e6d3';
+      coatSpecified = true;
+      coatPattern = 'solid';
     }
   } else if (archetype === 'dog') {
-    if (/柴犬|赤柴/.test(desc)) {
-      animalColors.top = '#d88c44';
-      animalColors.accent = '#fff4df';
-    } else if (/黃金|拉布拉多|金毛/.test(desc)) {
+    // 明確色詞（如黑柴／白柴／黑色的狗）優先於一般品種色
+    if (/(?<![白橘黃棕])黑柴/.test(desc)) {
+      animalColors.top = '#2b3040';
+      animalColors.accent = '#e8c391';
+      coatSpecified = true;
+      coatPattern = 'shiba';
+    } else if (/(?<![橘紅赤棕黃黑])白柴/.test(desc)) {
+      animalColors.top = '#f6f2e8';
+      animalColors.accent = '#fffbf4';
+      coatSpecified = true;
+      coatPattern = 'shiba';
+    } else if (/黑狗|黑色的狗|黑犬|漆黑|黑毛/.test(desc)) {
+      animalColors.top = '#2a2e3d';
+      animalColors.accent = '#c99b6b';
+      coatSpecified = true;
+      coatPattern = 'solid';
+    } else if (/白狗|白色的狗|純白|薩摩耶|馬爾濟斯|比熊/.test(desc)) {
+      animalColors.top = '#f7f5ef';
+      animalColors.accent = '#f49797';
+      coatSpecified = true;
+      coatPattern = 'solid';
+    } else if (/棕狗|咖啡|巧克力|焦糖/.test(desc)) {
+      animalColors.top = '#8c5a36';
+      animalColors.accent = '#f2dec4';
+      coatSpecified = true;
+      coatPattern = 'solid';
+    } else if (/灰狗|銀灰|灰毛/.test(desc)) {
+      animalColors.top = '#858d9c';
+      animalColors.accent = '#eef1f6';
+      coatSpecified = true;
+      coatPattern = 'solid';
+    } else if (/黃狗|金毛|黃金|拉布拉多/.test(desc)) {
       animalColors.top = '#e6c38d';
       animalColors.accent = '#fff7e6';
+      coatSpecified = true;
+      coatPattern = 'solid';
     } else if (/哈士奇/.test(desc)) {
-      animalColors.top = '#6b7280';
-      animalColors.accent = '#ffffff';
+      animalColors.top = '#5f6878';
+      animalColors.accent = '#f7f8fa';
+      coatSpecified = true;
+      coatPattern = 'husky';
     } else if (/柯基/.test(desc)) {
       animalColors.top = '#d98a4e';
       animalColors.accent = '#fff9f0';
-    } else if (/黑狗|黑犬/.test(desc)) {
-      animalColors.top = '#2a2c38';
-      animalColors.accent = '#c99b6b';
-    } else if (/白狗|薩摩耶|馬爾濟斯|比熊/.test(desc)) {
-      animalColors.top = '#f7f5ef';
-      animalColors.accent = '#f49797';
+      coatSpecified = true;
+      coatPattern = 'shiba';
+    } else if (/柴犬|赤柴/.test(desc)) {
+      animalColors.top = '#d88c44';
+      animalColors.accent = '#fff4df';
+      coatSpecified = true;
+      coatPattern = 'shiba';
     }
   } else if (archetype === 'horse') {
     if (/白馬/.test(desc)) {
       animalColors.top = '#f2efe7';
       animalColors.hair = '#dfd8ca';
+      coatSpecified = true;
+      coatPattern = 'solid';
     } else if (/黑馬/.test(desc)) {
       animalColors.top = '#2c292b';
       animalColors.hair = '#1a181a';
+      coatSpecified = true;
+      coatPattern = 'solid';
     }
   }
 
@@ -610,7 +678,7 @@ export function parseAppearanceDescription(
       continue;
     }
 
-    if (/頭?髮|馬尾|瀏海|丸子頭|鮑伯|刺蝟頭|鬃毛|hair/i.test(clause) && !parsedColors.hair) {
+    if (/頭?髮|馬尾|瀏海|雙?包包頭?|包子頭|包頭|丸子頭|盤髮|髻|鮑伯|刺蝟頭|鬃毛|hair/i.test(clause) && !parsedColors.hair) {
       parsedColors.hair = colorHit.hex;
       continue;
     }
@@ -640,10 +708,18 @@ export function parseAppearanceDescription(
       !parsedColors.top
     ) {
       parsedColors.top = colorHit.hex;
+      if (archetype !== 'human' && archetype !== 'cyclist') {
+        coatSpecified = true;
+        if (!coatPattern) coatPattern = 'solid';
+      }
       continue;
     }
     if (!parsedColors.top) {
       parsedColors.top = colorHit.hex;
+      if (archetype !== 'human' && archetype !== 'cyclist') {
+        coatSpecified = true;
+        if (!coatPattern) coatPattern = 'solid';
+      }
     }
   }
 
@@ -655,14 +731,17 @@ export function parseAppearanceDescription(
   if (/白皙|膚白/.test(desc) && !mergedColors.skin) mergedColors.skin = '#fde5d2';
   if (/小麥膚|小麥色|古銅|曬黑/.test(desc) && !mergedColors.skin) mergedColors.skin = '#dfa97d';
 
-  // 髮型解析
+  // 髮型解析（光頭優先於其他關鍵字；雙包包頭優先於單包包頭）
   let hairStyle = explicit.hairStyle || '';
   if (!hairStyle) {
-    if (/雙馬尾|双马尾|twintails?/.test(lower)) hairStyle = 'twintails';
-    else if (/馬尾|马尾|ponytail/.test(lower)) hairStyle = 'ponytail';
-    else if (/丸子頭|包子頭|包頭|盤髮|髻|bun/.test(lower)) hairStyle = 'bun';
+    if (/光頭|禿頭|光亮|和尚頭|光溜溜|平頭|\bbald\b/.test(lower)) hairStyle = 'bald';
+    else if (/雙馬尾|双马尾|twintails?/.test(lower)) hairStyle = 'twintails';
+    else if (/雙包包頭|雙包頭|雙丸子頭|雙髻|春麗頭|哪吒頭|double[_ -]?bun/.test(lower)) {
+      hairStyle = 'double_bun';
+    } else if (/包包頭|丸子頭|包子頭|高包頭|低包頭|包頭|高盤髮|盤髮|髻|\bbun\b/.test(lower)) {
+      hairStyle = 'bun';
+    } else if (/馬尾|马尾|ponytail/.test(lower)) hairStyle = 'ponytail';
     else if (/鮑伯|齊肩|短鮑伯|梨花頭|bob/.test(lower)) hairStyle = 'bob';
-    else if (/光頭|平頭|光亮|禿頭|bald/.test(lower)) hairStyle = 'bald';
     else if (/刺蝟頭|抓髮|spiky/.test(lower)) hairStyle = 'spiky';
     else if (/長頭?髮|很長的頭?髮|留長頭?髮|長直髮|長捲髮|長波浪|中長髮|披肩頭?髮|過肩頭?髮|及腰|長辮|long\s*hair/.test(lower)) {
       hairStyle = 'long';
@@ -765,7 +844,8 @@ export function parseAppearanceDescription(
       bob: '鮑伯頭',
       ponytail: '馬尾',
       twintails: '雙馬尾',
-      bun: '丸子頭',
+      bun: '包包頭',
+      double_bun: '雙包包頭',
       curly: '捲髮',
       bald: '光頭',
     };
@@ -814,7 +894,7 @@ export function parseAppearanceDescription(
   return {
     archetype,
     gender: isHuman ? effectiveGender : gender,
-    ...(isHuman ? { hairStyle, outfitStyle } : {}),
+    ...(isHuman ? { hairStyle, outfitStyle } : { coatSpecified, coatPattern }),
     bodyScale,
     colors,
     accessories,

@@ -1,4 +1,4 @@
-const APP_VERSION = 'v2026.12.09-r08+perf-npc-zone-preload';
+const APP_VERSION = 'v2026.12.10-r02+bread-birthday-5f-party';
 const CACHE_PREFIX = 'simple-rpg-engine-shell-';
 const CACHE_NAME = `${CACHE_PREFIX}${APP_VERSION}`;
 

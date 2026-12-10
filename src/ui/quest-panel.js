@@ -1,7 +1,7 @@
 /**
  * 右上角可收合任務面板：顯示進行中與已完成任務、可接任務數量提示，並顯示任務進度通知 Toast
  */
-import { getSaveNamespace } from '../core/game-config.js';
+import { getSaveNamespace, getVictoryConfig, isVictoryConditionMet } from '../core/game-config.js';
 import { state } from '../core/state.js';
 import { getQuestSnapshot, subscribeQuests } from '../systems/quests.js';
 
@@ -215,6 +215,9 @@ export function createQuestPanel(parentEl, { onOpenVictory } = {}) {
     const { counts } = snapshot;
     const activeItems = snapshot.active || [];
 
+    const victoryReady = isVictoryConditionMet(snapshot, getVictoryConfig());
+    const triggerQuestMode = Boolean(getVictoryConfig()?.triggerQuestId);
+
     if (activeItems.length > 0) {
       for (const q of activeItems) {
         const row = document.createElement('div');
@@ -242,10 +245,12 @@ export function createQuestPanel(parentEl, { onOpenVictory } = {}) {
         collapsedPreviewEl.appendChild(row);
       }
       hasCollapsedPreview = true;
-    } else if (snapshot.allCompleted && counts.available === 0) {
+    } else if (victoryReady && counts.available === 0) {
       const note = document.createElement('div');
       note.className = 'quest-collapsed-note victory';
-      note.textContent = '🎉 全任務達成！點此展開';
+      note.textContent = triggerQuestMode
+        ? '🎂 主線達成！點此前往慶生畫面'
+        : '🎉 全任務達成！點此展開';
       collapsedPreviewEl.appendChild(note);
       hasCollapsedPreview = true;
     } else if (counts.available > 0) {
@@ -264,6 +269,8 @@ export function createQuestPanel(parentEl, { onOpenVictory } = {}) {
   function render(snapshot) {
     if (!snapshot) return;
     const { counts } = snapshot;
+    const victoryCfg = getVictoryConfig();
+    const victoryReady = isVictoryConditionMet(snapshot, victoryCfg);
     summaryPill.textContent =
       counts.available > 0
         ? `${counts.active} 進行・${counts.completed} 完成・${counts.available} 可接`
@@ -278,7 +285,12 @@ export function createQuestPanel(parentEl, { onOpenVictory } = {}) {
       availableBannerEl.textContent = '';
     }
     if (victoryBannerEl) {
-      victoryBannerEl.style.display = snapshot.allCompleted && counts.available === 0 ? 'block' : 'none';
+      victoryBannerEl.style.display = victoryReady ? 'block' : 'none';
+      if (victoryCfg?.triggerQuestId) {
+        victoryBannerEl.textContent = '🎂 主線達成！點此重播慶生畫面／重新開始';
+      } else {
+        victoryBannerEl.textContent = '🎉 全任務達成！點此觀看通關歡呼／重新開始';
+      }
     }
 
     tabsEl.querySelectorAll('.quest-tab').forEach((btn) => {

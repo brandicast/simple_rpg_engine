@@ -190,22 +190,40 @@ export function detectNpcRole(spec) {
     String(spec?.gender || '').toLowerCase() === 'female' ||
     String(spec?.gender || '').includes('女');
 
-  const wantsTwintails = hair === 'twintails' || /雙馬尾|双马尾|twintails?/i.test(combined);
-  const wantsPonytail = !wantsTwintails && (hair === 'ponytail' || /馬尾|马尾|ponytail/i.test(combined));
+  const wantsBald =
+    hair === 'bald' || /光頭|禿頭|光亮|和尚頭|光溜溜|平頭|\bbald\b/i.test(combined);
+  const wantsDoubleBun =
+    !wantsBald &&
+    (hair === 'double_bun' ||
+      /雙包包頭|雙包頭|雙丸子頭|雙髻|春麗頭|哪吒頭|double[_ -]?bun/i.test(combined));
+  const wantsBun =
+    !wantsBald &&
+    !wantsDoubleBun &&
+    (hair === 'bun' || /包包頭|丸子頭|包子頭|高包頭|低包頭|包頭|高盤髮|盤髮|髻|\bbun\b/i.test(combined));
+  const wantsTwintails =
+    !wantsBald && (hair === 'twintails' || /雙馬尾|双马尾|twintails?/i.test(combined));
+  const wantsPonytail =
+    !wantsBald &&
+    !wantsTwintails &&
+    (hair === 'ponytail' || /馬尾|马尾|ponytail/i.test(combined));
   const wantsLongHair =
+    !wantsBald &&
     !wantsTwintails &&
     !wantsPonytail &&
+    !wantsBun &&
+    !wantsDoubleBun &&
     (hair === 'long' ||
       hair === 'wavy' ||
       /長頭?髮|很長的頭?髮|留長頭?髮|長直髮|長捲髮|披肩頭?髮|過肩頭?髮|及腰|中長髮|long\s*hair/i.test(
         combined
       ));
-  const wantsBun = hair === 'bun' || /丸子頭|包子頭|包頭|盤髮|bun/i.test(combined);
   const wantsShortHair =
+    !wantsBald &&
     !wantsLongHair &&
     !wantsPonytail &&
     !wantsTwintails &&
     !wantsBun &&
+    !wantsDoubleBun &&
     (hair === 'short' || hair === 'bob' || /短頭?髮|鮑伯|short\s*hair/i.test(combined));
   const isExtraLongHair = /很長的頭?髮|及腰|長馬尾|超長/.test(combined);
 
@@ -224,10 +242,12 @@ export function detectNpcRole(spec) {
     isSporty,
     hasApron,
     isFemale,
+    wantsBald,
+    wantsDoubleBun,
+    wantsBun,
     wantsTwintails,
     wantsPonytail,
     wantsLongHair,
-    wantsBun,
     wantsShortHair,
     isExtraLongHair,
   };
@@ -260,6 +280,12 @@ export function selectVrmVariant(spec) {
   const seed = hashName(role.name);
 
   if (role.isFemale) {
+    if (role.wantsBald || role.wantsBun || role.wantsDoubleBun) {
+      if (role.isStudent && !role.isDress) {
+        return VRM_VARIANTS.student_female;
+      }
+      return VRM_VARIANTS.female_dress;
+    }
     if (role.isDress) {
       if (role.isStudent && role.wantsShortHair && /制服|校服|學生裙|百褶裙/.test(role.combined)) {
         return VRM_VARIANTS.student_female;
@@ -275,7 +301,7 @@ export function selectVrmVariant(spec) {
     if (role.wantsLongHair && !role.hasPantsOrSport) {
       return VRM_VARIANTS.student_female_long;
     }
-    if (role.wantsLongHair || role.wantsPonytail || role.hasPantsOrSport || role.wantsShortHair || role.wantsBun) {
+    if (role.wantsLongHair || role.wantsPonytail || role.hasPantsOrSport || role.wantsShortHair) {
       return VRM_VARIANTS.female_ponytail;
     }
     return seed < 0.5 ? VRM_VARIANTS.female_dress : VRM_VARIANTS.female_ponytail;
@@ -411,8 +437,9 @@ function createRecoloredTexture(baseTex, targetHex, { variantKey, matName, slotN
   return recolored;
 }
 
-function applyNpcSlotColors(mats, palette, variantKey) {
+function applyNpcSlotColors(mats, palette, variantKey, { skipHairBack = false } = {}) {
   for (const mat of mats) {
+    if (skipHairBack && /HairBack/i.test(String(mat?.name || ''))) continue;
     const slot = classifyMaterialSlot(mat.name);
     if (!slot || !palette[slot]) continue;
     const targetHex = palette[slot];
@@ -630,24 +657,119 @@ function buildTaperedHairStrandGeometry(
   return geo;
 }
 
+function applyVrmHairMaskAndBaldScalp(vrm, mats, role) {
+  const hideOuterHair = Boolean(role.wantsBald || role.wantsBun || role.wantsDoubleBun);
+  if (hideOuterHair) {
+    vrm?.scene?.traverse?.((obj) => {
+      if (!obj.isMesh && !obj.isSkinnedMesh) return;
+      const objName = String(obj.name || '');
+      if (/hair/i.test(objName) && !/hairback/i.test(objName)) {
+        obj.visible = false;
+      }
+    });
+  }
+
+  if (role.wantsBald) {
+    for (const mat of mats) {
+      if (!/HairBack/i.test(String(mat?.name || ''))) continue;
+      mat.map = null;
+      mat.shadeMultiplyTexture = null;
+      if (mat.color?.isColor) mat.color.set('#fae0c8');
+      if (mat.litFactor?.isColor) mat.litFactor.set('#fae0c8');
+      if (mat.shadeColorFactor?.isColor) mat.shadeColorFactor.set('#ffe2ca');
+      mat.userData.baldScalp = true;
+      mat.needsUpdate = true;
+    }
+  }
+}
+
 function attachVrmHairExtension(vrm, role, variant, palette, attached) {
-  if (!role?.isFemale) return null;
+  if (role?.wantsBald) return null;
   const hum = vrm?.humanoid;
   const headBone = hum?.getRawBoneNode?.('head');
   if (!headBone) return null;
 
   const hairMat = toonNpc(palette.hair);
   const accentMat = toonNpc(palette.accent);
-  const addHairMesh = (parent, geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => {
+  const addHairMesh = (parent, geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => {
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(x, y, z);
     mesh.rotation.set(rx, ry, rz);
+    mesh.scale.set(sx, sy, sz);
     mesh.castShadow = true;
     mesh.receiveShadow = false;
     parent.add(mesh);
     attached.push(mesh);
     return mesh;
   };
+
+  // 包包頭／雙包包頭男女老少通用（不限 isFemale），先加貼合圓潤盤髮頂冠再掛立體丸子與髮圈
+  if (role?.wantsDoubleBun || role?.wantsBun) {
+    const crownGeo = new THREE.SphereGeometry(0.118, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.56);
+    addHairMesh(headBone, crownGeo, hairMat, 0, 0.088, -0.008, -0.14, 0, 0, 1.02, 0.96, 1.06);
+
+    if (role.wantsDoubleBun) {
+      for (const sx of [-1, 1]) {
+        addHairMesh(
+          headBone,
+          new THREE.SphereGeometry(0.078, 14, 12),
+          hairMat,
+          sx * 0.115,
+          0.205,
+          -0.032,
+          0,
+          0,
+          -sx * 0.22,
+          1.0,
+          0.92,
+          0.98
+        );
+        addHairMesh(
+          headBone,
+          new THREE.TorusGeometry(0.056, 0.013, 8, 14),
+          accentMat,
+          sx * 0.104,
+          0.188,
+          -0.028,
+          Math.PI / 2,
+          sx * 0.55,
+          0
+        );
+      }
+      return null;
+    }
+
+    const bunY = role.isElder ? 0.168 : 0.215;
+    const bunZ = role.isElder ? -0.108 : -0.075;
+    addHairMesh(
+      headBone,
+      new THREE.SphereGeometry(0.094, 16, 12),
+      hairMat,
+      0,
+      bunY,
+      bunZ,
+      0,
+      0,
+      0,
+      1.04,
+      0.92,
+      0.96
+    );
+    addHairMesh(
+      headBone,
+      new THREE.TorusGeometry(0.068, 0.014, 8, 16),
+      accentMat,
+      0,
+      bunY - 0.018,
+      bunZ + 0.016,
+      role.isElder ? 1.25 : Math.PI / 2.7,
+      0,
+      0
+    );
+    return null;
+  }
+
+  if (!role?.isFemale) return null;
 
   if (role.wantsTwintails) {
     const swayPivot = new THREE.Group();
@@ -768,21 +890,6 @@ function attachVrmHairExtension(vrm, role, variant, palette, attached) {
       addHairMesh(headBone, lockGeo, hairMat);
     }
     return swayPivot;
-  }
-
-  if (role.wantsBun) {
-    addHairMesh(headBone, new THREE.SphereGeometry(0.062, 12, 10), hairMat, 0, 0.215, -0.082);
-    addHairMesh(
-      headBone,
-      new THREE.TorusGeometry(0.052, 0.012, 6, 12),
-      accentMat,
-      0,
-      0.195,
-      -0.072,
-      Math.PI / 3,
-      0,
-      0
-    );
   }
 
   return null;
@@ -934,7 +1041,7 @@ export function syncVrmTheme(vrmRig, theme = getActiveTheme()) {
     if (!base || !base.isMToon) continue;
 
     const matName = String(mat.name || '');
-    const isSkinMat = /(?:_SKIN\b|Face_00)/i.test(matName);
+    const isSkinMat = /(?:_SKIN\b|Face_00)/i.test(matName) || Boolean(mat.userData?.baldScalp);
 
     if (isSkinMat) {
       if (mat.shadeColorFactor?.isColor) {
@@ -1018,7 +1125,8 @@ export async function loadVrmNpcRig(spec, theme = getActiveTheme()) {
   const mats = collectVrmMaterials(vrm);
   dedupeVrmTextures(mats, variant.key);
   const palette = resolveNpcPalette(spec, role.isElder);
-  applyNpcSlotColors(mats, palette, variant.key);
+  applyNpcSlotColors(mats, palette, variant.key, { skipHairBack: role.wantsBald });
+  applyVrmHairMaskAndBaldScalp(vrm, mats, role);
   applyWarmSkinNormalization(mats, variant.key);
   snapshotBaseMaterialProps(mats);
 

@@ -4,13 +4,27 @@
  * 每次修改可執行 `npm run bump-version -- <tag> "<摘要>"` 自動依當日日期遞增修訂次數
  */
 export const APP_VERSION = {
-  "version": "v2026.12.09-r08+perf-npc-zone-preload",
-  "shortVersion": "v2026.12.09-r08",
-  "date": "2026-12-09",
-  "revision": 8,
-  "tag": "perf-npc-zone-preload",
-  "summary": "重構 NPC 排程佇列與衝刺節流 LRU 回收、分區分幀建置與延遲描邊、首次載入預載設定風格 NPC",
+  "version": "v2026.12.10-r02+bread-birthday-5f-party",
+  "shortVersion": "v2026.12.10-r02",
+  "date": "2026-12-10",
+  "revision": 2,
+  "tag": "bread-birthday-5f-party",
+  "summary": "bread-adventure 主線完成時集結 NPC 至麵包的家 5F 以馴馴為中心舉辦 3D 蛋糕氣球慶生場景",
   "history": [
+    {
+      "version": "v2026.12.10-r02+bread-birthday-5f-party",
+      "date": "2026-12-10",
+      "revision": 2,
+      "tag": "bread-birthday-5f-party",
+      "summary": "bread-adventure 主線完成時集結 NPC 至麵包的家 5F 以馴馴為中心舉辦 3D 蛋糕氣球慶生場景"
+    },
+    {
+      "version": "v2026.12.10-r01+npc-bald-bun-animal-coat",
+      "date": "2026-12-10",
+      "revision": 1,
+      "tag": "npc-bald-bun-animal-coat",
+      "summary": "完整支援 VRM/GLB 光頭、男女與長輩單雙包包頭（防誤判斜背包）以及 GLB 貓狗動態毛色重繪"
+    },
     {
       "version": "v2026.12.09-r08+perf-npc-zone-preload",
       "date": "2026-12-09",
@@ -206,20 +220,6 @@ export const APP_VERSION = {
       "revision": 1,
       "tag": "shinkai-taiwan-street",
       "summary": "新增新海誠晴空動畫主題、濟南路台灣街景細節與行動裝置效能最佳化"
-    },
-    {
-      "version": "v2026.11.30-r01+subpath-docker",
-      "date": "2026-11-30",
-      "revision": 1,
-      "tag": "subpath-docker",
-      "summary": "支援 VITE_BASE 子路徑建置（/rpg/）與正式版 Nginx Docker 多階段部署"
-    },
-    {
-      "version": "v2026.11.29-r18+rename-simple-rpg-engine-gh-pages",
-      "date": "2026-11-29",
-      "revision": 18,
-      "tag": "rename-simple-rpg-engine-gh-pages",
-      "summary": "將專案更名為 simple_rpg_engine 並新增 docs/index.html 供 GitHub Pages 展示預設參考模型"
     }
   ]
 };

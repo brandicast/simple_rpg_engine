@@ -69,9 +69,11 @@ export const DEFAULT_GAME_CONFIG = {
   visualTheme: 'shinkai',
   victory: {
     style: 'cheer',
+    triggerQuestId: '',
     badge: '',
     title: '',
     message: '',
+    stage: null,
   },
 };
 
@@ -132,6 +134,62 @@ export function normalizeTransitLocks(raw) {
   }
 
   return { zones, stations };
+}
+
+function normalizeNumPair(raw, fallback) {
+  if (!Array.isArray(raw) || raw.length < 2) return [...fallback];
+  const a = Number(raw[0]);
+  const b = Number(raw[1]);
+  return [Number.isFinite(a) ? a : fallback[0], Number.isFinite(b) ? b : fallback[1]];
+}
+
+function normalizeNumVec3(raw, fallback) {
+  if (!Array.isArray(raw) || raw.length < 3) return [...fallback];
+  const a = Number(raw[0]);
+  const b = Number(raw[1]);
+  const c = Number(raw[2]);
+  return [
+    Number.isFinite(a) ? a : fallback[0],
+    Number.isFinite(b) ? b : fallback[1],
+    Number.isFinite(c) ? c : fallback[2],
+  ];
+}
+
+export function normalizeVictoryStage(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const roomId = String(raw.roomId || '').trim();
+  if (!roomId) return null;
+  const rawFloor = raw.floor;
+  const floor =
+    String(rawFloor || '').trim().toUpperCase() === 'RF'
+      ? 'RF'
+      : Number.isFinite(Number(rawFloor))
+        ? Math.max(1, Math.round(Number(rawFloor)))
+        : 1;
+  const yawNum = Number(raw.playerYaw);
+  return {
+    roomId,
+    floor,
+    playerPos: normalizeNumPair(raw.playerPos, [0, 0]),
+    playerYaw: Number.isFinite(yawNum) ? yawNum : 0,
+    centerPos: normalizeNumPair(raw.centerPos, [0, 0]),
+    cakePos: normalizeNumPair(raw.cakePos, [0, 1]),
+    cameraPos: normalizeNumVec3(raw.cameraPos, [0, 2.2, 4.5]),
+    cameraTarget: normalizeNumVec3(raw.cameraTarget, [0, 0.7, 0]),
+    balloons: raw.balloons !== false,
+  };
+}
+
+export function normalizeVictoryConfig(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  return {
+    style: src.style === 'birthday' ? 'birthday' : 'cheer',
+    triggerQuestId: String(src.triggerQuestId || '').trim(),
+    badge: String(src.badge || '').trim(),
+    title: String(src.title || '').trim(),
+    message: String(src.message || '').trim(),
+    stage: normalizeVictoryStage(src.stage),
+  };
 }
 
 export function normalizeGameConfig(raw = {}, fallbackId = 'custom-world') {
@@ -230,12 +288,7 @@ export function normalizeGameConfig(raw = {}, fallbackId = 'custom-world') {
     visualTheme: VALID_VISUAL_THEMES.includes(String(src.visualTheme || '').trim())
       ? String(src.visualTheme).trim()
       : 'shinkai',
-    victory: {
-      style: src.victory?.style === 'birthday' ? 'birthday' : 'cheer',
-      badge: String(src.victory?.badge || '').trim(),
-      title: String(src.victory?.title || '').trim(),
-      message: String(src.victory?.message || '').trim(),
-    },
+    victory: normalizeVictoryConfig(src.victory),
   };
 }
 

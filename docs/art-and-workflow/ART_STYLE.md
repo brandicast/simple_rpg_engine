@@ -47,4 +47,5 @@
 
 - `toon()` 內建 `GRAD` 動態漸層對照表與主題著色器 hook（[src/render/kit.js](../../src/render/kit.js)），會依目前主題自動調整邊緣光、冷暖陰影、4 階閾值或 CraftzDog 4 階色盤。因此**底色維持受光面的乾淨原色即可**，不要自行壓暗底色來假裝陰影。
 - 畫 `canvasTex()` 時以平塗色塊為主（`fillRect`、`arc`、`fillText`），窗戶可加一層約 25% 透明白色反光帶。
-- 需要了解三種吉卜力渲染主題與後處理細節，請見 [../architecture/RENDER_THEMES.md](../architecture/RENDER_THEMES.md)。
+- 需要了解四種動畫渲染主題（新海誠＋吉卜力三風格）與後處理細節，請見 [../architecture/RENDER_THEMES.md](../architecture/RENDER_THEMES.md)。
+- 需要撰寫 NPC `appearance`／`description` 或查詢目前支援的敘述關鍵字與底模分派規則，請見 [./NPC_APPEARANCE_GUIDE.md](./NPC_APPEARANCE_GUIDE.md)。

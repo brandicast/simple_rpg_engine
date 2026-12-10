@@ -503,10 +503,12 @@ export function updatePlayer(dt) {
     sItem.mat.opacity = streakOpacity;
   }
 
-  // 全任務通關慶祝：雙手高舉歡呼跳躍動畫（生日模式額外顯示 3D 蛋糕與蠟燭火光）
+  // 全任務通關慶祝：雙手高舉歡呼跳躍動畫（專屬室內慶祝舞台改由 celebration-stage 呈現大蛋糕，其餘情況於腳邊顯示 3D 小蛋糕）
   if (state.celebrating) {
     cheerPhase += dt * 7.5;
-    const isBirthday = getVictoryConfig().style === 'birthday';
+    const vCfg = getVictoryConfig();
+    const hasDedicatedStage = Boolean(vCfg?.stage?.roomId && state.currentRoom === vCfg.stage.roomId);
+    const isBirthday = vCfg.style === 'birthday' && !hasDedicatedStage;
     if (isBirthday) {
       const cake = ensureBirthdayCakeGroup();
       if (cake.parent !== root && root) root.add(cake);

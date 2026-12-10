@@ -951,6 +951,11 @@ function buildBlockyBody(spec, bodyPivot) {
     } else if (hs === 'bun') {
       mk(EAR_GEO, hair, 0, 0.34, -0.08, { out: 0.012, parent: headPivot });
       block(0, 0.26, -0.08, 0.18, 0.06, 0.18, accent, 0.006, headPivot);
+    } else if (hs === 'double_bun') {
+      for (const dir of [-1, 1]) {
+        mk(EAR_GEO, hair, dir * 0.2, 0.32, -0.04, { out: 0.011, parent: headPivot });
+        block(dir * 0.19, 0.25, -0.04, 0.14, 0.05, 0.14, accent, 0.006, headPivot);
+      }
     } else if (hs === 'curly') {
       mk(EAR_GEO, hair, -0.22, 0.2, 0, { out: 0.01, parent: headPivot });
       mk(EAR_GEO, hair, 0.22, 0.2, 0, { out: 0.01, parent: headPivot });
@@ -1480,6 +1485,15 @@ function buildStorybookBody(spec, bodyPivot) {
       const band = mk(STORY_TORUS_GEO, accent, 0, 0.22, -0.08, { out: 0.005, parent: headPivot });
       band.rotation.x = Math.PI / 3;
       band.scale.setScalar(0.42);
+    } else if (hs === 'double_bun') {
+      for (const dir of [-1, 1]) {
+        const bun = mk(STORY_SPHERE_GEO, hair, dir * 0.17, 0.23, -0.04, { out: 0.01, parent: headPivot });
+        bun.scale.setScalar(0.095);
+        const band = mk(STORY_TORUS_GEO, accent, dir * 0.155, 0.20, -0.035, { out: 0.005, parent: headPivot });
+        band.rotation.x = Math.PI / 2;
+        band.rotation.y = dir * 0.5;
+        band.scale.setScalar(0.36);
+      }
     } else if (hs === 'curly') {
       for (const [cx, cy, cz, cr] of [
         [-0.2, 0.12, -0.02, 0.1],
@@ -2042,6 +2056,8 @@ export function buildNpcFromSpec({
     accessories: resolved.accessories || [],
     animation: resolved.animation,
     description: descText,
+    ...(resolved.coatSpecified !== undefined ? { coatSpecified: resolved.coatSpecified } : {}),
+    ...(resolved.coatPattern ? { coatPattern: resolved.coatPattern } : {}),
   };
 
   const root = new THREE.Group();
@@ -2189,10 +2205,13 @@ export function buildNpcFromSpec({
       (state.currentRoom === 'world' || Math.abs(state.player.y - root.position.y) < 2.2);
 
     const distToPlayer = Math.hypot(state.player.x - curX, state.player.z - curZ);
+    const celebratingHere = Boolean(state.celebrating && inSameSpace);
 
     if (inSameSpace && !isMoving) {
       const desiredYaw =
-        distToPlayer <= 6.2 ? Math.atan2(state.player.x - curX, state.player.z - curZ) : baseYaw;
+        !celebratingHere && distToPlayer <= 6.2
+          ? Math.atan2(state.player.x - curX, state.player.z - curZ)
+          : baseYaw;
       root.rotation.y = angleLerp(root.rotation.y, desiredYaw, Math.min(1, dt * 8));
     }
 
@@ -2226,7 +2245,7 @@ export function buildNpcFromSpec({
       if (instance.glbRig.kind === 'animal') {
         updateGlbAnimalRig(instance.glbRig, dt, {
           t,
-          animKind,
+          animKind: celebratingHere ? 'bounce' : animKind,
           distToPlayer,
           inSameSpace,
         });
@@ -2247,7 +2266,7 @@ export function buildNpcFromSpec({
       bodyPivot.position.y = 0;
       updateVrmNpcRig(instance.vrmRig, dt, {
         t,
-        animKind,
+        animKind: celebratingHere ? 'cheer' : animKind,
         isMoving,
         distToPlayer,
         inSameSpace,
@@ -2263,6 +2282,7 @@ export function buildNpcFromSpec({
       return;
     }
 
+    const activeAnimKind = celebratingHere ? 'cheer' : animKind;
     const { headPivot, leftArmPivot, rightArmPivot, tailPivot, bikeRig, smokePuffs } =
       instance.rigParts;
     if (leftArmPivot) leftArmPivot.rotation.set(0, 0, 0);
@@ -2270,15 +2290,15 @@ export function buildNpcFromSpec({
     headPivot.rotation.set(0, 0, 0);
     bodyPivot.position.y = 0;
 
-    if (bikeRig && (isMoving || animKind === 'ride')) {
+    if (bikeRig && (isMoving || activeAnimKind === 'ride')) {
       const spinSpeed = isMoving ? 5.8 : 0.8;
       bikeRig.frontWheelPivot.rotation.x += spinSpeed * dt;
       bikeRig.rearWheelPivot.rotation.x += spinSpeed * dt;
       bikeRig.pedalPivot.rotation.x += spinSpeed * 0.75 * dt;
       bodyPivot.position.y = Math.sin(t * 6.5) * 0.014;
-    } else if (animKind === 'none') {
+    } else if (activeAnimKind === 'none') {
       // 靜止無動作（僅維持靠近時轉身面向玩家）
-    } else if (animKind === 'wave') {
+    } else if (activeAnimKind === 'wave') {
       // 向外上方與略朝前 (+Z) 揮動右手，與 NPC 臉部正面方向一致
       if (rightArmPivot) {
         rightArmPivot.rotation.z = 2.45 + Math.sin(t * 5.0) * 0.3;
@@ -2288,7 +2308,7 @@ export function buildNpcFromSpec({
         leftArmPivot.rotation.x = Math.sin(t * 2.1) * 0.04;
       }
       bodyPivot.position.y = Math.sin(t * 2.2) * 0.015;
-    } else if (animKind === 'cheer') {
+    } else if (activeAnimKind === 'cheer') {
       if (rightArmPivot) {
         rightArmPivot.rotation.z = 2.55 + Math.sin(t * 5.4) * 0.22;
         rightArmPivot.rotation.x = 0.2;
@@ -2298,13 +2318,13 @@ export function buildNpcFromSpec({
         leftArmPivot.rotation.x = 0.2;
       }
       bodyPivot.position.y = Math.abs(Math.sin(t * 5.4)) * 0.05;
-    } else if (animKind === 'nod') {
+    } else if (activeAnimKind === 'nod') {
       headPivot.rotation.x = Math.sin(t * 3.0) * 0.14;
       if (leftArmPivot) leftArmPivot.rotation.x = Math.sin(t * 2.1) * 0.04;
-    } else if (animKind === 'look') {
+    } else if (activeAnimKind === 'look') {
       headPivot.rotation.y = Math.sin(t * 1.45) * 0.42;
       bodyPivot.position.y = Math.sin(t * 2.0) * 0.014;
-    } else if (animKind === 'bounce') {
+    } else if (activeAnimKind === 'bounce') {
       bodyPivot.position.y = Math.abs(Math.sin(t * 3.2)) * 0.09;
       if (leftArmPivot) leftArmPivot.rotation.z = -0.18 - Math.abs(Math.sin(t * 3.2)) * 0.2;
       if (rightArmPivot) rightArmPivot.rotation.z = 0.18 + Math.abs(Math.sin(t * 3.2)) * 0.2;

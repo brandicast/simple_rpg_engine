@@ -25,9 +25,10 @@
 | --- | --- | --- |
 | **玩家指南** | [player/USAGE.md](./player/USAGE.md) | 電腦／手機／平板操作、存檔續玩、任務面板、日夜氣象、12 大生活圈、大眾運輸與吉卜力三風格體驗 |
 | **技術架構** | [architecture/TECHNICAL_DETAILS.md](./architecture/TECHNICAL_DETAILS.md) | 主程式工程細節：無環虛擬模組、著色器 Hook、`WeakMap` 防護、後處理、OSM 12 區串流、碰撞與 `/iamgod` 路由 |
-|  | [architecture/RENDER_THEMES.md](./architecture/RENDER_THEMES.md) | 吉卜力三風格（`ghibli` / `ghibli-4tone` / `ghibli-oil`）與雙 NPC 造型骨架說明 |
+|  | [architecture/RENDER_THEMES.md](./architecture/RENDER_THEMES.md) | 新海誠晴空／吉卜力四風格（`shinkai` / `ghibli` / `ghibli-4tone` / `ghibli-oil`）與三種 NPC 造型骨架說明 |
 |  | [architecture/QUEST_SYSTEM.md](./architecture/QUEST_SYSTEM.md) | 任務 JSON Schema、8 種目標類型、狀態機、前置條件 NPC 現身與完成後 NPC 移動 |
 | **美術與地圖規範** | [art-and-workflow/ART_STYLE.md](./art-and-workflow/ART_STYLE.md) | 純程式卡通材質／貼圖／描邊硬規則（`npm run check` 檢驗標準）與基準調色盤 |
+|  | [art-and-workflow/NPC_APPEARANCE_GUIDE.md](./art-and-workflow/NPC_APPEARANCE_GUIDE.md) | 四種美術風格、VRM／GLB 底模分派與 NPC 自然語言外表描述關鍵字完整字典 |
 |  | [art-and-workflow/ZONE_WORKFLOW.md](./art-and-workflow/ZONE_WORKFLOW.md) | 新開放地區 OSM 圖資提取、3D 立體人行道、台灣交通標線與 Lazy Chunk 規範 |
 | **專案復盤（Lessons Learned）** | [retrospectives/TECH_LESSONS_LEARNED.md](./retrospectives/TECH_LESSONS_LEARNED.md) | 程式技術踩坑實錄（開機藍屏、`Material.clone`、行動全螢幕、OSM 碰撞與資料包解耦教訓） |
 |  | [retrospectives/PM_RPG_PLANNING_GUIDE.md](./retrospectives/PM_RPG_PLANNING_GUIDE.md) | 產品經理視角復盤：決策失誤分析、日後 RPG 遊戲規劃注意事項與 7 階段標準設計順序 |

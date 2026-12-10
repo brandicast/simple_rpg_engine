@@ -1,8 +1,8 @@
 {
-  "version": "v2026.12.09-r08+perf-npc-zone-preload",
-  "shortVersion": "v2026.12.09-r08",
-  "date": "2026-12-09",
-  "revision": 8,
-  "tag": "perf-npc-zone-preload",
-  "summary": "重構 NPC 排程佇列與衝刺節流 LRU 回收、分區分幀建置與延遲描邊、首次載入預載設定風格 NPC"
+  "version": "v2026.12.10-r02+bread-birthday-5f-party",
+  "shortVersion": "v2026.12.10-r02",
+  "date": "2026-12-10",
+  "revision": 2,
+  "tag": "bread-birthday-5f-party",
+  "summary": "bread-adventure 主線完成時集結 NPC 至麵包的家 5F 以馴馴為中心舉辦 3D 蛋糕氣球慶生場景"
 }

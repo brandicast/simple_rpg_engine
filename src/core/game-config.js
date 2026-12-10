@@ -49,9 +49,11 @@ export const GAME_CONFIG = activeMeta.gameConfig || {
   visualTheme: 'shinkai',
   victory: {
     style: 'cheer',
+    triggerQuestId: '',
     badge: '',
     title: '',
     message: '',
+    stage: null,
   },
 };
 
@@ -93,5 +95,28 @@ export function getDefaultThemeId() {
 }
 
 export function getVictoryConfig() {
-  return GAME_CONFIG.victory || { style: 'cheer', badge: '', title: '', message: '' };
+  return (
+    GAME_CONFIG.victory || {
+      style: 'cheer',
+      triggerQuestId: '',
+      badge: '',
+      title: '',
+      message: '',
+      stage: null,
+    }
+  );
+}
+
+/**
+ * 檢查目前任務快照是否已達成慶祝／通關條件：
+ * - 若資料包設定了 victory.triggerQuestId，完成該主線任務即觸發
+ * - 否則維持全任務通關（allCompleted）才觸發
+ */
+export function isVictoryConditionMet(snapshot, victoryCfg = getVictoryConfig()) {
+  if (!snapshot) return false;
+  const triggerId = String(victoryCfg?.triggerQuestId || '').trim();
+  if (triggerId) {
+    return Array.isArray(snapshot.completed) && snapshot.completed.some((q) => q?.id === triggerId);
+  }
+  return Boolean(snapshot.allCompleted);
 }
