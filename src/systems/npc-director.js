@@ -129,7 +129,7 @@ function buildPostQuestDialogHandler(npcDef, rule, originalOnInteract) {
   return createNpcDialogHandler({
     name: npcDef.name,
     greeting: text,
-    options: [],
+    options: Array.isArray(rule.dialogOptions) ? rule.dialogOptions : [],
   });
 }
 

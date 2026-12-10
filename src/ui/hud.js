@@ -133,9 +133,11 @@ export function createHud({
   let editorOpen = false;
   let propRotDeg = 0;
   editorBox.inert = true;
+  toggleEditorBtn.style.display = isGodModeUri() ? '' : 'none';
 
   exitRoomBtn.addEventListener('click', () => onExitRoom?.());
   toggleEditorBtn.addEventListener('click', () => {
+    if (!isGodModeUri()) return;
     editorOpen = !editorOpen;
     toggleEditorBtn.classList.toggle('active', editorOpen);
     editorBox.style.display = editorOpen ? 'flex' : 'none';
@@ -844,7 +846,9 @@ export function createHud({
       yawEl.textContent = `面向: ${deg}°${state.camera.override ? '（固定視角中）' : ''}`;
       gridBtn.classList.toggle('active', state.showGrid);
       roomActionsEl.style.display = inRoom ? 'flex' : 'none';
-      if (inRoom) {
+      const allowEditor = inRoom && godMode;
+      toggleEditorBtn.style.display = allowEditor ? '' : 'none';
+      if (allowEditor) {
         editorCountEl.textContent = `(${getRoomPlacedPropsCount(state.currentRoom)})`;
       } else {
         editorOpen = false;
@@ -861,6 +865,8 @@ export function createHud({
         modelSelect.value = state.playerModelId;
       }
 
+      pill.style.display = state.celebrating || !state.gameStarted ? 'none' : '';
+
       if (state.dialog) {
         if (state.dialog !== lastDialogRef) {
           lastDialogRef = state.dialog;
@@ -875,7 +881,7 @@ export function createHud({
       } else {
         lastDialogRef = null;
         dialogBox.style.display = 'none';
-        if (state.activeInteraction) {
+        if (!state.celebrating && state.activeInteraction) {
           interactBtn.textContent = `[E] ${state.activeInteraction.label}`;
           interactBtn.style.display = 'block';
         } else {

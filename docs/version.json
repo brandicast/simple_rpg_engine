@@ -1,8 +1,8 @@
 {
-  "version": "v2026.12.10-r07+shinkai-loading-and-cleanup",
-  "shortVersion": "v2026.12.10-r07",
+  "version": "v2026.12.10-r08+mobile-loading-indoor-victory-polish",
+  "shortVersion": "v2026.12.10-r08",
   "date": "2026-12-10",
-  "revision": 7,
-  "tag": "shinkai-loading-and-cleanup",
-  "summary": "改為原創新海誠風格不透明 Loading Page（含對應遊戲包主角與進度條）並瘦身清理重複檔案與廢棄樣式"
+  "revision": 8,
+  "tag": "mobile-loading-indoor-victory-polish",
+  "summary": "修正行動版 Loading Page 方向同步、限制室內佈置僅 /iamgod 可用、修正慶祝卡片重疊與光頭男子重播慶生選項"
 }

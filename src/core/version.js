@@ -4,13 +4,20 @@
  * 每次修改可執行 `npm run bump-version -- <tag> "<摘要>"` 自動依當日日期遞增修訂次數
  */
 export const APP_VERSION = {
-  "version": "v2026.12.10-r07+shinkai-loading-and-cleanup",
-  "shortVersion": "v2026.12.10-r07",
+  "version": "v2026.12.10-r08+mobile-loading-indoor-victory-polish",
+  "shortVersion": "v2026.12.10-r08",
   "date": "2026-12-10",
-  "revision": 7,
-  "tag": "shinkai-loading-and-cleanup",
-  "summary": "改為原創新海誠風格不透明 Loading Page（含對應遊戲包主角與進度條）並瘦身清理重複檔案與廢棄樣式",
+  "revision": 8,
+  "tag": "mobile-loading-indoor-victory-polish",
+  "summary": "修正行動版 Loading Page 方向同步、限制室內佈置僅 /iamgod 可用、修正慶祝卡片重疊與光頭男子重播慶生選項",
   "history": [
+    {
+      "version": "v2026.12.10-r08+mobile-loading-indoor-victory-polish",
+      "date": "2026-12-10",
+      "revision": 8,
+      "tag": "mobile-loading-indoor-victory-polish",
+      "summary": "修正行動版 Loading Page 方向同步、限制室內佈置僅 /iamgod 可用、修正慶祝卡片重疊與光頭男子重播慶生選項"
+    },
     {
       "version": "v2026.12.10-r07+shinkai-loading-and-cleanup",
       "date": "2026-12-10",
@@ -213,13 +220,6 @@ export const APP_VERSION = {
       "revision": 7,
       "tag": "warm-unified-npcs-decoupled-player",
       "summary": "統一全 NPC 溫暖明亮風格並去除深色膚色，主角模型與世界主題完全脫鉤可自由混搭"
-    },
-    {
-      "version": "v2026.12.05-r06+glb-animals-elders-bikes",
-      "date": "2026-12-05",
-      "revision": 6,
-      "tag": "glb-animals-elders-bikes",
-      "summary": "整合貓狗動物、長輩動畫角色與 3D 腳踏車＋VRM 動漫騎士模型"
     }
   ]
 };

@@ -595,7 +595,7 @@ function getCompletionSignature(snapshot) {
     .join(',');
 }
 
-const victoryOverlay = createVictoryOverlay(appEl, {
+const victoryOverlay = createVictoryOverlay(document.getElementById('hud'), {
   onRestart: restartGame,
   onContinue: exitVictoryCelebration,
 });
@@ -723,6 +723,7 @@ const startOverlay = createStartOverlay(document.getElementById('hud'), {
 registerSystemActions({
   teleport,
   showTransition: (label) => hud.showTransition(label),
+  openVictory: () => openVictoryCelebration({ manual: true }),
 });
 
 setRoomTransitionHandler((label) => {

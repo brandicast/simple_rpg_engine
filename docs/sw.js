@@ -1,4 +1,4 @@
-const APP_VERSION = 'v2026.12.10-r07+shinkai-loading-and-cleanup';
+const APP_VERSION = 'v2026.12.10-r08+mobile-loading-indoor-victory-polish';
 const CACHE_PREFIX = 'simple-rpg-engine-shell-';
 const CACHE_NAME = `${CACHE_PREFIX}${APP_VERSION}`;
 const MODEL_CACHE_NAME = 'simple-rpg-engine-models-v2';

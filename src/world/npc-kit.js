@@ -2681,6 +2681,12 @@ function executeOptionAction(actionStr, helpers) {
     return true;
   }
 
+  if (act.toLowerCase() === 'victory' || act.toLowerCase() === 'celebrate') {
+    helpers.closeDialog?.();
+    helpers.openVictory?.();
+    return true;
+  }
+
   if (act.startsWith('teleport:')) {
     const parts = act.slice('teleport:'.length).split(',').map((n) => Number(n.trim()));
     if (parts.length >= 2 && Number.isFinite(parts[0]) && Number.isFinite(parts[1])) {

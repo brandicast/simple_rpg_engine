@@ -25,13 +25,15 @@ const TRAILING_PUNCT = /[.,!?;:)]+$/;
 const systemActions = {
   teleport: null,
   showTransition: null,
+  openVictory: null,
 };
 
 const suppressedAutoNpcIds = new Set();
 
-export function registerSystemActions({ teleport, showTransition } = {}) {
+export function registerSystemActions({ teleport, showTransition, openVictory } = {}) {
   if (typeof teleport === 'function') systemActions.teleport = teleport;
   if (typeof showTransition === 'function') systemActions.showTransition = showTransition;
+  if (typeof openVictory === 'function') systemActions.openVictory = openVictory;
 }
 
 export function extractUrls(text) {
@@ -63,6 +65,7 @@ function buildHelpers(object = null) {
     exitRoom,
     teleport: (x, z, opts) => systemActions.teleport?.(x, z, opts),
     showTransition: (label) => systemActions.showTransition?.(label),
+    openVictory: () => systemActions.openVictory?.(),
     quests: {
       acceptQuest,
       completeQuest,

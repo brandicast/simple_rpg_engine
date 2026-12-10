@@ -47,6 +47,7 @@ function navigateToPack(packId) {
 }
 
 async function bootPack(packId, { showBackToLobby = false } = {}) {
+  const stopBootViewportSync = initMobileViewportSync();
   const hudEl = document.getElementById('hud');
   if (hudEl) {
     hudEl.innerHTML = '';
@@ -62,38 +63,40 @@ async function bootPack(packId, { showBackToLobby = false } = {}) {
     playerModelId: initialHeroId,
   });
 
-  setLandingAvailable(showBackToLobby);
-  const meta = await loadPackMeta(packId);
-  setActivePackMeta(meta);
-
-  if (typeof document !== 'undefined' && meta?.gameConfig) {
-    const cfg = meta.gameConfig;
-    document.title = `${cfg.title} — ${cfg.subtitle}`;
-    const appleTitle = document.querySelector('meta[name="apple-mobile-web-app-title"]');
-    if (appleTitle) appleTitle.setAttribute('content', cfg.title);
-    updateLoadingPage({
-      title: cfg.title,
-      subtitle: cfg.subtitle,
-      status: '載入世界地圖與角色清單...',
-      progress: 30,
-      playerModelId: cfg.player?.defaultModelId || initialHeroId,
-    });
-  } else {
-    updateLoadingPage({
-      status: '載入世界地圖與角色清單...',
-      progress: 30,
-      playerModelId: initialHeroId,
-    });
-  }
-
-  const content = await loadPackContent(packId);
-  setActivePackContent(content);
-  updateLoadingPage({ status: '啟動 3D 繪本渲染引擎...', progress: 52 });
   try {
+    setLandingAvailable(showBackToLobby);
+    const meta = await loadPackMeta(packId);
+    setActivePackMeta(meta);
+
+    if (typeof document !== 'undefined' && meta?.gameConfig) {
+      const cfg = meta.gameConfig;
+      document.title = `${cfg.title} — ${cfg.subtitle}`;
+      const appleTitle = document.querySelector('meta[name="apple-mobile-web-app-title"]');
+      if (appleTitle) appleTitle.setAttribute('content', cfg.title);
+      updateLoadingPage({
+        title: cfg.title,
+        subtitle: cfg.subtitle,
+        status: '載入世界地圖與角色清單...',
+        progress: 30,
+        playerModelId: cfg.player?.defaultModelId || initialHeroId,
+      });
+    } else {
+      updateLoadingPage({
+        status: '載入世界地圖與角色清單...',
+        progress: 30,
+        playerModelId: initialHeroId,
+      });
+    }
+
+    const content = await loadPackContent(packId);
+    setActivePackContent(content);
+    updateLoadingPage({ status: '啟動 3D 繪本渲染引擎...', progress: 52 });
     await import('./main.js');
   } catch (err) {
     hideLoadingPage({ immediate: true });
     throw err;
+  } finally {
+    stopBootViewportSync?.();
   }
 }
 

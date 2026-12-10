@@ -1791,7 +1791,8 @@ body.mobile-auto-landscape {
 }
 
 body.mobile-landscape:not(.mobile-auto-landscape) #app,
-body.mobile-landscape:not(.mobile-auto-landscape) #hud {
+body.mobile-landscape:not(.mobile-auto-landscape) #hud,
+body.mobile-landscape:not(.mobile-auto-landscape) #shinkai-loading-page {
   position: fixed;
   inset: 0;
   width: 100%;
@@ -1800,7 +1801,8 @@ body.mobile-landscape:not(.mobile-auto-landscape) #hud {
 }
 
 body.mobile-auto-landscape #app,
-body.mobile-auto-landscape #hud {
+body.mobile-auto-landscape #hud,
+body.mobile-auto-landscape #shinkai-loading-page {
   position: fixed;
   inset: auto;
   left: calc(var(--app-offset-x, 0px) + var(--app-width, 100vw) * 0.5);
@@ -1822,6 +1824,7 @@ body.mobile-landscape .hud-mobile-fs-btn,
 body.mobile-landscape .hud-quest-toast,
 body.mobile-landscape .hud-transition,
 body.mobile-landscape .start-overlay,
+body.mobile-landscape .victory-overlay,
 body.mobile-landscape .touch-controls,
 body.mobile-landscape .touch-joystick-base,
 body.mobile-landscape .touch-actions {
@@ -2097,7 +2100,7 @@ body.mobile-landscape .start-btn {
   flex-direction: column;
   justify-content: flex-end;
   align-items: center;
-  padding: 20px;
+  padding: 20px 20px 26px;
   background: linear-gradient(180deg, rgba(24, 30, 58, 0) 38%, rgba(24, 30, 58, 0.42) 100%);
   pointer-events: auto;
   overflow: hidden;
@@ -2230,7 +2233,7 @@ body.mobile-landscape .start-btn {
 
 body.mobile-landscape .victory-overlay {
   padding: calc(10px + var(--stage-safe-top, 0px)) calc(14px + var(--stage-safe-right, 0px))
-    calc(10px + var(--stage-safe-bottom, 0px)) calc(14px + var(--stage-safe-left, 0px));
+    calc(14px + var(--stage-safe-bottom, 0px)) calc(14px + var(--stage-safe-left, 0px));
 }
 
 body.mobile-landscape .victory-card {
@@ -2956,6 +2959,25 @@ body.mobile-landscape .landing-pwa-step {
     padding: 22px 20px;
     border-radius: 18px;
   }
+}
+
+body.mobile-landscape .shinkai-loading-page {
+  padding: calc(14px + var(--stage-safe-top, 0px)) calc(18px + var(--stage-safe-right, 0px))
+    calc(14px + var(--stage-safe-bottom, 0px)) calc(18px + var(--stage-safe-left, 0px));
+}
+
+body.mobile-landscape .shinkai-loading-card {
+  width: min(520px, calc(100% - 24px));
+  padding: 18px 22px;
+  gap: 8px;
+}
+
+body.mobile-landscape .shinkai-loading-title {
+  font-size: clamp(20px, calc(var(--stage-height, 390px) * 0.06), 28px);
+}
+
+body.mobile-landscape .shinkai-loading-version {
+  bottom: calc(8px + var(--stage-safe-bottom, 0px));
 }
 
 .pwa-update-toast {
