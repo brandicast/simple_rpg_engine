@@ -1,8 +1,8 @@
 {
-  "version": "v2026.12.10-r02+bread-birthday-5f-party",
-  "shortVersion": "v2026.12.10-r02",
+  "version": "v2026.12.10-r03+npc-remote-loading-perf",
+  "shortVersion": "v2026.12.10-r03",
   "date": "2026-12-10",
-  "revision": 2,
-  "tag": "bread-birthday-5f-party",
-  "summary": "bread-adventure 主線完成時集結 NPC 至麵包的家 5F 以馴馴為中心舉辦 3D 蛋糕氣球慶生場景"
+  "revision": 3,
+  "tag": "npc-remote-loading-perf",
+  "summary": "優化遠端 VRM/GLB 併發預抓、SW 模型快取與衝刺速度，修正逾時鎖死預設造型"
 }

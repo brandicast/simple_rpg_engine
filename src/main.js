@@ -321,9 +321,9 @@ function saveNow(force = false) {
   );
 }
 
-async function preloadTargetNpcs(x, z, roomId = 'world', setStatus = null, { timeoutMs = 8000 } = {}) {
+async function preloadTargetNpcs(x, z, roomId = 'world', setStatus = null, { timeoutMs = 10000 } = {}) {
   await preloadNearbyNpcs(x, z, {
-    radius: 85,
+    radius: 95,
     roomId: roomId || 'world',
     timeoutMs,
     onProgress: ({ loaded, total }) => {
@@ -648,9 +648,9 @@ setRoomTransitionHandler((label) => {
   snapFollowCamera();
   if (state.currentRoom !== 'world') {
     preloadNearbyNpcs(state.player.x, state.player.z, {
-      radius: 85,
+      radius: 95,
       roomId: state.currentRoom,
-      timeoutMs: 8000,
+      timeoutMs: 12000,
     });
   }
   if (state.gameStarted) {
@@ -904,8 +904,8 @@ mainScene.ensureZonesNear?.(clampedInit.x, clampedInit.z).finally(() => {
   lastTime = performance.now();
   requestAnimationFrame(animate);
   preloadNearbyNpcs(clampedInit.x, clampedInit.z, {
-    radius: 85,
+    radius: 95,
     roomId: initRoomId,
-    timeoutMs: 12000,
+    timeoutMs: 30000,
   });
 });

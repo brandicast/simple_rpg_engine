@@ -113,6 +113,8 @@ const BIKE_VARIANTS = {
 };
 
 const COMPACT_DEVICE = isCompactPerformanceDevice();
+const GLB_FETCH_TIMEOUT_MS = 45000;
+const bufferPromiseCache = new Map();
 const templateCache = new Map();
 const sharedGlbTextureSet = new Set();
 const warmGlbTexCache = new Map();
@@ -179,26 +181,49 @@ function registerTexturesFromRoot(root) {
   });
 }
 
+function fetchGlbBuffer(url) {
+  if (bufferPromiseCache.has(url)) {
+    return bufferPromiseCache.get(url);
+  }
+  const promise = (async () => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), GLB_FETCH_TIMEOUT_MS);
+    try {
+      const res = await fetch(url, { signal: controller.signal });
+      if (!res.ok) {
+        bufferPromiseCache.delete(url);
+        return null;
+      }
+      const buf = await res.arrayBuffer();
+      if (!buf || buf.byteLength < 20) {
+        bufferPromiseCache.delete(url);
+        return null;
+      }
+      const magic = new DataView(buf).getUint32(0, true);
+      if (magic !== 0x46546c67) {
+        bufferPromiseCache.delete(url);
+        return null;
+      }
+      return buf;
+    } catch {
+      bufferPromiseCache.delete(url);
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  })();
+  bufferPromiseCache.set(url, promise);
+  return promise;
+}
+
 function fetchAndParseGlbTemplate(url) {
   if (templateCache.has(url)) {
     return templateCache.get(url);
   }
   const promise = (async () => {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15000);
     try {
-      const res = await fetch(url, { signal: controller.signal });
-      if (!res.ok) {
-        templateCache.delete(url);
-        return null;
-      }
-      const buf = await res.arrayBuffer();
-      if (!buf || buf.byteLength < 20) {
-        templateCache.delete(url);
-        return null;
-      }
-      const magic = new DataView(buf).getUint32(0, true);
-      if (magic !== 0x46546c67) {
+      const buf = await fetchGlbBuffer(url);
+      if (!buf) {
         templateCache.delete(url);
         return null;
       }
@@ -210,6 +235,7 @@ function fetchAndParseGlbTemplate(url) {
         return null;
       }
       registerTexturesFromRoot(gltf.scene);
+      bufferPromiseCache.delete(url);
       return {
         scene: gltf.scene,
         animations: gltf.animations || [],
@@ -217,8 +243,6 @@ function fetchAndParseGlbTemplate(url) {
     } catch {
       templateCache.delete(url);
       return null;
-    } finally {
-      clearTimeout(timer);
     }
   })();
   templateCache.set(url, promise);
@@ -678,17 +702,26 @@ function selectElderVariant(spec) {
   return ELDER_VARIANTS.retired_man;
 }
 
-/**
- * 預熱 GLB 動物／長輩樣板快取（僅下載與快取樣板，不立即複製實例）
- */
-export function prefetchGlbAsset(spec) {
+export function getGlbAssetUrl(spec) {
   if (isGlbAnimalSpec(spec)) {
-    return fetchAndParseGlbTemplate(selectAnimalVariant(spec).url);
+    return selectAnimalVariant(spec).url;
   }
   if (isGlbElderSpec(spec)) {
-    return fetchAndParseGlbTemplate(selectElderVariant(spec).url);
+    return selectElderVariant(spec).url;
   }
-  return Promise.resolve(null);
+  return null;
+}
+
+/**
+ * 背景僅預先下載 GLB 檔案至記憶體緩衝快取，不阻塞主執行緒執行 GLTF 解析
+ */
+export function prefetchGlbAsset(spec) {
+  const url = getGlbAssetUrl(spec);
+  if (!url) return Promise.resolve(null);
+  if (templateCache.has(url)) {
+    return templateCache.get(url);
+  }
+  return fetchGlbBuffer(url);
 }
 
 function attachElderBunHair(wrapper, modelRoot, spec, variant, { wantsDoubleBun, wantsBun }) {

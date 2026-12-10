@@ -28,6 +28,7 @@ import {
 import { getMrtStationById } from './scene/data/taipei-mrt.js';
 import {
   disposeVrmNpcRig,
+  getVrmAssetUrl,
   isVrmEligibleSpec,
   loadVrmNpcRig,
   prefetchVrmAsset,
@@ -42,6 +43,7 @@ import {
 } from './npc-appearance-parser.js';
 import {
   disposeGlbRig,
+  getGlbAssetUrl,
   isGlbAnimalSpec,
   isGlbElderSpec,
   loadGlbAnimalRig,
@@ -1582,14 +1584,21 @@ function isHighDetailNpcEligible(spec) {
 
 const COMPACT_DEVICE = isCompactPerformanceDevice();
 const MAX_CONCURRENT_HIGH_DETAIL_LOADS = COMPACT_DEVICE ? 1 : 2;
+const MAX_CONCURRENT_PREFETCHES = COMPACT_DEVICE ? 3 : 5;
 const MAX_RESIDENT_HIGH_DETAIL_NPCS = COMPACT_DEVICE ? 10 : 16;
-const HIGH_DETAIL_LOAD_RADIUS = 85;
-const HIGH_DETAIL_SPRINT_RADIUS = 35;
-const HIGH_DETAIL_EVICT_RADIUS = 150;
-const HIGH_DETAIL_LOAD_TIMEOUT_MS = 12000;
+const HIGH_DETAIL_PREFETCH_RADIUS = 135;
+const HIGH_DETAIL_LOAD_RADIUS = 95;
+const HIGH_DETAIL_SPRINT_RADIUS = 55;
+const HIGH_DETAIL_EVICT_RADIUS = 165;
+const HIGH_DETAIL_LOAD_TIMEOUT_MS = 45000;
+const HIGH_DETAIL_RETRY_COOLDOWN_MS = 12000;
+const MAX_HIGH_DETAIL_RETRIES = 2;
 
 const highDetailQueue = new Map(); // inst -> { priority, anchorX, anchorZ, waiters: Set<Function> }
+const prefetchQueue = new Map(); // url -> spec
+const prefetchedUrls = new Set();
 let inflightHighDetailCount = 0;
+let inflightPrefetchCount = 0;
 let pumpScheduled = false;
 let lastEvictSweepAt = 0;
 
@@ -1606,6 +1615,10 @@ function estimateNpcMetrics(spec) {
   return { tagY: 1.92, collisionRadius: 0.48 };
 }
 
+function getHighDetailAssetUrl(spec) {
+  return getGlbAssetUrl(spec) || getVrmAssetUrl(spec);
+}
+
 function prefetchHighDetailAsset(spec) {
   if (isGlbAnimalSpec(spec) || isGlbElderSpec(spec)) {
     return prefetchGlbAsset(spec);
@@ -1614,6 +1627,38 @@ function prefetchHighDetailAsset(spec) {
     return prefetchVrmAsset(spec);
   }
   return Promise.resolve(null);
+}
+
+function pumpAssetPrefetchQueue() {
+  while (inflightPrefetchCount < MAX_CONCURRENT_PREFETCHES && prefetchQueue.size > 0) {
+    const nextEntry = prefetchQueue.entries().next().value;
+    if (!nextEntry) break;
+    const [url, spec] = nextEntry;
+    prefetchQueue.delete(url);
+    prefetchedUrls.add(url);
+    inflightPrefetchCount++;
+    prefetchHighDetailAsset(spec)
+      .then((res) => {
+        if (!res) {
+          prefetchedUrls.delete(url);
+        }
+      })
+      .catch(() => {
+        prefetchedUrls.delete(url);
+      })
+      .finally(() => {
+        inflightPrefetchCount = Math.max(0, inflightPrefetchCount - 1);
+        pumpAssetPrefetchQueue();
+      });
+  }
+}
+
+function scheduleAssetPrefetch(spec) {
+  const url = getHighDetailAssetUrl(spec);
+  if (!url) return;
+  if (prefetchedUrls.has(url) || prefetchQueue.has(url)) return;
+  prefetchQueue.set(url, spec);
+  pumpAssetPrefetchQueue();
 }
 
 function yieldOneFrame() {
@@ -1653,12 +1698,15 @@ function cancelQueuedHighDetailLoad(inst) {
   resolveWaiters(entry.waiters, false);
 }
 
-function mountFallbackProceduralBody(inst) {
+function mountFallbackProceduralBody(inst, { keepPending = false } = {}) {
   if (!inst || !activeNpcInstances.has(inst)) return;
-  if (inst.currentStyle !== 'vrm' || inst.vrmRig || inst.glbRig || inst.fallbackBuilt) return;
+  if (inst.currentStyle !== 'vrm' || inst.vrmRig || inst.glbRig) return;
+  if (!keepPending) {
+    inst.vrmPending = false;
+  }
+  if (inst.fallbackBuilt) return;
   inst.rigParts = buildBodyByStyle('storybook', inst.spec, inst.bodyPivot);
   inst.fallbackBuilt = true;
-  inst.vrmPending = false;
   inst.tagBaseY = inst.rigParts.tagY * inst.sy + 0.16;
   inst.revealProgress = 1;
   inst.bodyPivot.scale.set(inst.sx, inst.sy, inst.sz);
@@ -1683,6 +1731,9 @@ function unloadHighDetailRig(inst) {
   inst.vrmLoadToken++;
   inst.vrmLoading = false;
   inst.vrmLoadPromise = null;
+  inst.vrmPrefetched = false;
+  inst.vrmRetryCount = 0;
+  inst.vrmRetryAfter = 0;
   if (inst.vrmRig) {
     disposeVrmNpcRig(inst.vrmRig);
     inst.vrmRig = null;
@@ -1744,6 +1795,17 @@ function evictFarHighDetailNpcs({ force = false } = {}) {
   }
 }
 
+function handleHighDetailLoadFailure(inst) {
+  inst.vrmRetryCount = (inst.vrmRetryCount || 0) + 1;
+  if (inst.vrmRetryCount <= MAX_HIGH_DETAIL_RETRIES) {
+    inst.vrmRetryAfter = performance.now() + HIGH_DETAIL_RETRY_COOLDOWN_MS;
+    inst.vrmPrefetched = false;
+    mountFallbackProceduralBody(inst, { keepPending: true });
+  } else {
+    mountFallbackProceduralBody(inst, { keepPending: false });
+  }
+}
+
 function loadHighDetailForInstance(inst) {
   if (!inst || !activeNpcInstances.has(inst) || !inst.vrmPending || inst.vrmLoading) {
     return Promise.resolve(false);
@@ -1780,11 +1842,13 @@ function loadHighDetailForInstance(inst) {
       }
 
       if (!loadedRig) {
-        mountFallbackProceduralBody(inst);
+        handleHighDetailLoadFailure(inst);
         return false;
       }
 
       inst.vrmPending = false;
+      inst.vrmRetryCount = 0;
+      inst.vrmRetryAfter = 0;
       if (Array.isArray(inst.rigParts?.smokePuffs)) {
         for (const p of inst.rigParts.smokePuffs) {
           p.mat?.dispose?.();
@@ -1818,7 +1882,7 @@ function loadHighDetailForInstance(inst) {
       inst.vrmLoading = false;
       inst.vrmLoadPromise = null;
       if (activeNpcInstances.has(inst) && inst.vrmLoadToken === token && inst.currentStyle === 'vrm') {
-        mountFallbackProceduralBody(inst);
+        handleHighDetailLoadFailure(inst);
       }
       return false;
     });
@@ -1837,6 +1901,7 @@ function schedulePumpHighDetailQueue() {
 }
 
 function pumpHighDetailQueue() {
+  const now = performance.now();
   while (inflightHighDetailCount < MAX_CONCURRENT_HIGH_DETAIL_LOADS && highDetailQueue.size > 0) {
     const candidates = [];
     for (const [inst, entry] of highDetailQueue.entries()) {
@@ -1844,7 +1909,8 @@ function pumpHighDetailQueue() {
         !activeNpcInstances.has(inst) ||
         !inst.vrmPending ||
         inst.vrmLoading ||
-        inst.currentStyle !== 'vrm'
+        inst.currentStyle !== 'vrm' ||
+        (inst.vrmRetryAfter && now < inst.vrmRetryAfter)
       ) {
         highDetailQueue.delete(inst);
         resolveWaiters(entry.waiters, false);
@@ -1870,7 +1936,7 @@ function pumpHighDetailQueue() {
     const { inst, entry, dist } = picked;
 
     if (entry.priority === 0 && inst.roomId === 'world') {
-      if (dist > HIGH_DETAIL_LOAD_RADIUS + 18) {
+      if (dist > HIGH_DETAIL_LOAD_RADIUS + 20) {
         highDetailQueue.delete(inst);
         resolveWaiters(entry.waiters, false);
         continue;
@@ -1879,11 +1945,15 @@ function pumpHighDetailQueue() {
         highDetailQueue.delete(inst);
         if (!inst.vrmPrefetched) {
           inst.vrmPrefetched = true;
-          prefetchHighDetailAsset(inst.spec);
+          scheduleAssetPrefetch(inst.spec);
         }
         resolveWaiters(entry.waiters, false);
         continue;
       }
+    } else if (entry.priority > 0 && inst.roomId === 'world' && dist > HIGH_DETAIL_EVICT_RADIUS) {
+      highDetailQueue.delete(inst);
+      resolveWaiters(entry.waiters, false);
+      continue;
     }
 
     highDetailQueue.delete(inst);
@@ -1943,7 +2013,7 @@ function enqueueHighDetailNpc(inst, { priority = 0, anchorX = null, anchorZ = nu
 export async function preloadNearbyNpcs(
   x,
   z,
-  { radius = HIGH_DETAIL_LOAD_RADIUS, roomId = 'world', timeoutMs = 8000, onProgress } = {}
+  { radius = HIGH_DETAIL_LOAD_RADIUS, roomId = 'world', timeoutMs = 10000, onProgress } = {}
 ) {
   const candidates = [];
   for (const inst of activeNpcInstances) {
@@ -1963,6 +2033,11 @@ export async function preloadNearbyNpcs(
     return { total: 0, loaded: 0, timedOut: false };
   }
 
+  for (const { inst } of candidates) {
+    inst.vrmPrefetched = true;
+    scheduleAssetPrefetch(inst.spec);
+  }
+
   let loaded = 0;
   let timedOut = false;
   onProgress?.({ loaded: 0, total });
@@ -1978,7 +2053,7 @@ export async function preloadNearbyNpcs(
 
   let timerId = 0;
   const timeoutPromise = new Promise((resolve) => {
-    timerId = setTimeout(() => resolve('timeout'), Math.max(500, Number(timeoutMs) || 8000));
+    timerId = setTimeout(() => resolve('timeout'), Math.max(500, Number(timeoutMs) || 10000));
   });
 
   const outcome = await Promise.race([
@@ -1989,15 +2064,16 @@ export async function preloadNearbyNpcs(
 
   if (outcome === 'timeout') {
     timedOut = true;
+    // 超過起始等候門檻時立即放行進入遊戲，但保留背景下載與佇列，完成後無縫替換為高精細模型
     for (const { inst } of candidates) {
-      if (!inst.vrmRig && !inst.glbRig && !inst.fallbackBuilt && inst.currentStyle === 'vrm') {
-        cancelQueuedHighDetailLoad(inst);
-        inst.vrmLoadToken++;
-        inst.vrmLoading = false;
-        inst.vrmLoadPromise = null;
-        mountFallbackProceduralBody(inst);
+      const entry = highDetailQueue.get(inst);
+      if (entry && entry.priority > 10) {
+        entry.priority = 10;
+        entry.anchorX = null;
+        entry.anchorZ = null;
       }
     }
+    schedulePumpHighDetailQueue();
   }
 
   return { total, loaded, timedOut };
@@ -2118,6 +2194,8 @@ export function buildNpcFromSpec({
     vrmLoadToken: 0,
     vrmLoadPromise: null,
     vrmPrefetched: false,
+    vrmRetryCount: 0,
+    vrmRetryAfter: 0,
     fallbackBuilt: false,
     revealProgress: 1,
     lastUsedAt: 0,
@@ -2221,14 +2299,26 @@ export function buildNpcFromSpec({
       bodyPivot.scale.set(instance.sx * factor, instance.sy * factor, instance.sz * factor);
     }
 
-    if (instance.vrmPending && inSameSpace && (instance.roomId !== 'world' || distToPlayer <= HIGH_DETAIL_LOAD_RADIUS)) {
-      if (instance.roomId === 'world' && state.player.sprinting && distToPlayer > HIGH_DETAIL_SPRINT_RADIUS) {
+    if (instance.vrmPending && inSameSpace) {
+      if (instance.roomId !== 'world' || distToPlayer <= HIGH_DETAIL_PREFETCH_RADIUS) {
         if (!instance.vrmPrefetched) {
           instance.vrmPrefetched = true;
-          prefetchHighDetailAsset(instance.spec);
+          scheduleAssetPrefetch(instance.spec);
         }
-      } else if (!instance.vrmLoading && !highDetailQueue.has(instance)) {
-        enqueueHighDetailNpc(instance, { priority: 0 });
+      }
+      const mountRadius =
+        instance.roomId === 'world' && state.player.sprinting
+          ? HIGH_DETAIL_SPRINT_RADIUS
+          : HIGH_DETAIL_LOAD_RADIUS;
+      if (instance.roomId !== 'world' || distToPlayer <= mountRadius) {
+        const nowMs = performance.now();
+        if (
+          !instance.vrmLoading &&
+          !highDetailQueue.has(instance) &&
+          (!instance.vrmRetryAfter || nowMs >= instance.vrmRetryAfter)
+        ) {
+          enqueueHighDetailNpc(instance, { priority: 0 });
+        }
       }
     }
 
@@ -2418,6 +2508,9 @@ export function setGlobalNpcStyle(style) {
     const deferHighDetail = target === 'vrm' && isHighDetailNpcEligible(inst.spec);
     inst.currentStyle = target;
     inst.fallbackBuilt = false;
+    inst.vrmPrefetched = false;
+    inst.vrmRetryCount = 0;
+    inst.vrmRetryAfter = 0;
     inst.revealProgress = 1;
     inst.bodyPivot.scale.set(inst.sx, inst.sy, inst.sz);
     if (deferHighDetail) {

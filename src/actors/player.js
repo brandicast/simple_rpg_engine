@@ -375,7 +375,7 @@ export function updatePlayer(dt) {
       ? 11
       : 5.8
     : sprinting
-      ? 38
+      ? 22
       : 8.5;
   p.moving = rawMag > 0.08 && moveScale > 0;
   p.sprinting = p.moving && sprinting;

@@ -4,13 +4,20 @@
  * 每次修改可執行 `npm run bump-version -- <tag> "<摘要>"` 自動依當日日期遞增修訂次數
  */
 export const APP_VERSION = {
-  "version": "v2026.12.10-r02+bread-birthday-5f-party",
-  "shortVersion": "v2026.12.10-r02",
+  "version": "v2026.12.10-r03+npc-remote-loading-perf",
+  "shortVersion": "v2026.12.10-r03",
   "date": "2026-12-10",
-  "revision": 2,
-  "tag": "bread-birthday-5f-party",
-  "summary": "bread-adventure 主線完成時集結 NPC 至麵包的家 5F 以馴馴為中心舉辦 3D 蛋糕氣球慶生場景",
+  "revision": 3,
+  "tag": "npc-remote-loading-perf",
+  "summary": "優化遠端 VRM/GLB 併發預抓、SW 模型快取與衝刺速度，修正逾時鎖死預設造型",
   "history": [
+    {
+      "version": "v2026.12.10-r03+npc-remote-loading-perf",
+      "date": "2026-12-10",
+      "revision": 3,
+      "tag": "npc-remote-loading-perf",
+      "summary": "優化遠端 VRM/GLB 併發預抓、SW 模型快取與衝刺速度，修正逾時鎖死預設造型"
+    },
     {
       "version": "v2026.12.10-r02+bread-birthday-5f-party",
       "date": "2026-12-10",
@@ -213,13 +220,6 @@ export const APP_VERSION = {
       "revision": 2,
       "tag": "wenshan-road-streaming-fix",
       "summary": "修復文山四區交界串流卸載錯亂、萬壽路北界截斷、主要幹道路口斑馬線與公車站／指南實小道路銜接"
-    },
-    {
-      "version": "v2026.12.05-r01+shinkai-taiwan-street",
-      "date": "2026-12-05",
-      "revision": 1,
-      "tag": "shinkai-taiwan-street",
-      "summary": "新增新海誠晴空動畫主題、濟南路台灣街景細節與行動裝置效能最佳化"
     }
   ]
 };

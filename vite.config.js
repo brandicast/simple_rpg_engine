@@ -380,6 +380,12 @@ function godRouteFallbackPlugin(base = './') {
       if (cleanPath !== target) {
         req.url = target + (query ? `?${query}` : '');
       }
+    } else if (cleanPath.includes('/models/')) {
+      const idx = cleanPath.indexOf('/models/');
+      const target = `${basePrefix}${cleanPath.slice(idx)}`;
+      if (cleanPath !== target) {
+        req.url = target + (query ? `?${query}` : '');
+      }
     } else if (cleanPath.endsWith('/manifest.webmanifest') && cleanPath !== manifestPath) {
       req.url = manifestPath;
     } else if (cleanPath.endsWith('/sw.js') && cleanPath !== swPath) {

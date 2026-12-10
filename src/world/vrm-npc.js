@@ -21,6 +21,7 @@ import {
 
 const BASE_URL = (import.meta.env?.BASE_URL || '/').replace(/\/?$/, '/');
 const COMPACT_DEVICE = isCompactPerformanceDevice();
+const VRM_FETCH_TIMEOUT_MS = 45000;
 
 export const VRM_VARIANTS = {
   student_female: {
@@ -934,7 +935,7 @@ function fetchVrmBuffer(url) {
   }
   const promise = (async () => {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15000);
+    const timer = setTimeout(() => controller.abort(), VRM_FETCH_TIMEOUT_MS);
     try {
       const res = await fetch(url, { signal: controller.signal });
       if (!res.ok) {
@@ -963,13 +964,18 @@ function fetchVrmBuffer(url) {
   return promise;
 }
 
+export function getVrmAssetUrl(spec) {
+  if (!isVrmEligibleSpec(spec)) return null;
+  return selectVrmVariant(spec).url;
+}
+
 /**
  * 背景僅預先下載 VRM 檔案至記憶體快取，不執行主執行緒解析與貼圖重繪
  */
 export function prefetchVrmAsset(spec) {
-  if (!isVrmEligibleSpec(spec)) return Promise.resolve(null);
-  const variant = selectVrmVariant(spec);
-  return fetchVrmBuffer(variant.url);
+  const url = getVrmAssetUrl(spec);
+  if (!url) return Promise.resolve(null);
+  return fetchVrmBuffer(url);
 }
 
 function collectVrmMaterials(vrm) {

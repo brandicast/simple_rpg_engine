@@ -1,6 +1,7 @@
-const APP_VERSION = 'v2026.12.10-r02+bread-birthday-5f-party';
+const APP_VERSION = 'v2026.12.10-r03+npc-remote-loading-perf';
 const CACHE_PREFIX = 'simple-rpg-engine-shell-';
 const CACHE_NAME = `${CACHE_PREFIX}${APP_VERSION}`;
+const MODEL_CACHE_NAME = 'simple-rpg-engine-models-v1';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(self.skipWaiting());
@@ -12,7 +13,9 @@ self.addEventListener('activate', (event) => {
       .keys()
       .then((keys) =>
         Promise.all(
-          keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))
+          keys
+            .filter((key) => key !== CACHE_NAME && key !== MODEL_CACHE_NAME)
+            .map((key) => caches.delete(key))
         )
       )
       .then(() => self.clients.claim())
@@ -54,6 +57,30 @@ self.addEventListener('fetch', (event) => {
   // version.json 與 sw.js 必須永遠直連網路取得最新內容，絕不快取
   if (url.pathname.endsWith('/version.json') || url.pathname.endsWith('/sw.js')) {
     event.respondWith(fetch(req, { cache: 'no-store' }));
+    return;
+  }
+
+  // 靜態 3D 模型（.vrm / .glb）跨版本持久化 Cache-first，避免每次升版重抓數十 MB 模型檔
+  if (/\.(?:vrm|glb)$/i.test(url.pathname)) {
+    event.respondWith(
+      caches.open(MODEL_CACHE_NAME).then((cache) =>
+        cache.match(req).then((cached) => {
+          if (cached) return cached;
+          return fetch(req).then((res) => {
+            const contentType = (res.headers.get('content-type') || '').toLowerCase();
+            if (
+              res &&
+              res.status === 200 &&
+              res.type === 'basic' &&
+              !contentType.includes('text/html')
+            ) {
+              cache.put(req, res.clone()).catch(() => {});
+            }
+            return res;
+          });
+        })
+      )
+    );
     return;
   }
 
